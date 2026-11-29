@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -18,6 +19,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,9 +30,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
@@ -240,6 +244,12 @@ class AiModelScreen : Screen() {
         var testing by remember { mutableStateOf(false) }
         var testResult by remember { mutableStateOf<String?>(null) }
         val okText = stringResource(KMR.strings.ai_model_test_ok)
+        val fieldColors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Color(0xFFB67CFF),
+            unfocusedBorderColor = Color(0xFF55466A),
+            focusedLabelColor = Color(0xFFD0A8FF),
+            cursorColor = Color(0xFFD0A8FF),
+        )
 
         fun build() = initial.copy(
             name = name.trim().ifBlank { kind.label },
@@ -254,6 +264,11 @@ class AiModelScreen : Screen() {
 
         AlertDialog(
             onDismissRequest = onDismiss,
+            colors = AlertDialogDefaults.colors(
+                containerColor = Color(0xFF120D1D),
+                titleContentColor = Color(0xFFF4EFFF),
+                textContentColor = Color(0xFFD8CDE8),
+            ),
             title = { Text(stringResource(if (isNew) KMR.strings.ai_model_add else KMR.strings.ai_model_edit)) },
             text = {
                 Column(
@@ -261,6 +276,8 @@ class AiModelScreen : Screen() {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     OutlinedTextField(
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(16.dp),
                         value = name,
                         onValueChange = { name = it },
                         label = { Text(stringResource(KMR.strings.ai_model_name)) },
