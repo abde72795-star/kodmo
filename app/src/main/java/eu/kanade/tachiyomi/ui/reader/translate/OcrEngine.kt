@@ -16,14 +16,14 @@ import com.paddle.ocr.EngineConfig
 import com.paddle.ocr.PaddleOCR
 import com.paddle.ocr.PaddleOCRConfig
 import com.paddle.ocr.util.OpenCVUtils
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 interface OcrEngine {
     /** Identifier and version, part of the cache key. */
@@ -115,6 +115,7 @@ private suspend fun Task<Text>.await(): Text = suspendCancellableCoroutine { con
 class PaddleOcrEngine(context: Context) : OcrEngine {
     private val appContext = context.applicationContext
     private val mutex = Mutex()
+
     @Volatile
     private var instance: PaddleOCR? = null
 
