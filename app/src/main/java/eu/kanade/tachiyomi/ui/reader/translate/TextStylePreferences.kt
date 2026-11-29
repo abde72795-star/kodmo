@@ -55,7 +55,7 @@ class TextStylePreferences(
 
     fun shadowEnabled() = preferenceStore.getBoolean("pref_tstyle_shadow", false)
 
-    fun shadowColor() = preferenceStore.getInt("pref_tstyle_shadow_color", Color.argb(160, 0, 0, 0))
+    fun shadowColor() = preferenceStore.getInt("pref_tstyle_shadow_color", 0xA0000000.toInt())
 
     fun shadowRadius() = preferenceStore.getFloat("pref_tstyle_shadow_radius", 0.08f)
 

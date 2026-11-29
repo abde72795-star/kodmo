@@ -27,7 +27,7 @@ data class RenderStyle(
     val strokeColor: Int? = null,
     val strokeWidth: Float = 0.11f,
     val shadowEnabled: Boolean = false,
-    val shadowColor: Int = Color.argb(160, 0, 0, 0),
+    val shadowColor: Int = 0xA0000000.toInt(),
     val shadowRadius: Float = 0.08f,
     val lineSpacing: Float = 0.95f,
     val lineHeightExtra: Float = 0f,
