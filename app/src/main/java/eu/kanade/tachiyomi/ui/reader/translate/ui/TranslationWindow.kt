@@ -64,12 +64,12 @@ import eu.kanade.tachiyomi.ui.reader.translate.TranslationLanguages
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
 import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore
 import eu.kanade.tachiyomi.ui.reader.translate.font.FontStore
-import kotlin.math.roundToInt
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import kotlin.math.roundToInt
 
 // KMK -->
 private val Purple = Color(0xFF9C27B0)
