@@ -76,7 +76,7 @@ object PageTranslationService {
         blocksCache.clear()
     }
 
-    private val ocr = MlKitOcrEngine()
+    private val ocr = FallbackOcrEngine(PaddleOcrEngine(application), MlKitOcrEngine())
 
     val cache: TranslatedPageCache by lazy {
         TranslatedPageCache(
