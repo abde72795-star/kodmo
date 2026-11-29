@@ -193,7 +193,8 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
     val recent by PageTranslationService.recent.collectAsState()
     val active = profiles.firstOrNull { it.id == defaultId } ?: profiles.firstOrNull()
     val autoLabel = stringResource(KMR.strings.pref_page_translation_auto)
-    fun languageName(code: String) = if (code == TranslationLanguages.AUTO) autoLabel else TranslationLanguages.nameOf(code)
+    fun languageName(code: String) =
+        if (code == TranslationLanguages.AUTO) autoLabel else TranslationLanguages.nameOf(code)
 
     Dialog(
         onDismissRequest = { TranslationWindowState.expanded.value = false },
