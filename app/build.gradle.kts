@@ -40,6 +40,19 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // KMK -->
+    // Fixed key for the experimental preview build, so every build can update the previous one.
+    // It is intentionally not secret: it only provides a stable signature for this test app.
+    signingConfigs {
+        create("kodomoExperimental") {
+            storeFile = file("kodomo-experimental.keystore")
+            storePassword = "android"
+            keyAlias = "kodomo"
+            keyPassword = "android"
+        }
+    }
+    // KMK <--
+
     buildTypes {
         val debug by getting {
             applicationIdSuffix = ".dev"
@@ -82,7 +95,9 @@ android {
             // KMK <--
 
             versionNameSuffix = debug.versionNameSuffix
-            signingConfig = debug.signingConfig
+            // KMK -->
+            signingConfig = signingConfigs.getByName("kodomoExperimental")
+            // KMK <--
 
             matchingFallbacks.addAll(commonMatchingFallbacks)
 
