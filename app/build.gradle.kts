@@ -288,6 +288,8 @@ dependencies {
     implementation(libs.mlkit.text.chinese)
     implementation(libs.mlkit.text.japanese)
     implementation(libs.mlkit.text.korean)
+    // Optional PaddleOCR (models downloaded at runtime)
+    implementation(libs.onnxruntime)
     // KMK <--
     implementation(libs.unifile)
 

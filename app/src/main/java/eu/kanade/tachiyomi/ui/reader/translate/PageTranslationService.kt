@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.os.Build
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore
 import eu.kanade.tachiyomi.ui.reader.translate.font.FontStore
 import kotlinx.coroutines.CancellationException
@@ -22,6 +23,8 @@ import okio.Buffer
 import okio.BufferedSource
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -76,7 +79,12 @@ object PageTranslationService {
         blocksCache.clear()
     }
 
-    private val ocr = MlKitOcrEngine()
+    private val mlKit = MlKitOcrEngine()
+    private val paddle by lazy {
+        PaddleOcrEngine(Injekt.get<NetworkHelper>().client, File(application.filesDir, "paddle_ocr"), mlKit)
+    }
+    private val ocr: OcrEngine
+        get() = if (preferences.ocr().get() == OcrChoice.PADDLE.id) paddle else mlKit
 
     val cache: TranslatedPageCache by lazy {
         TranslatedPageCache(

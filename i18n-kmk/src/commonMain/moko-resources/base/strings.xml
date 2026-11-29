@@ -415,6 +415,10 @@
     <string name="translate_engine_ai">My AI model</string>
     <string name="translate_engine_online">Online (Google, free)</string>
     <string name="translate_engine_online_note">Online sends only the page text to Google. No key and no style instructions</string>
+    <string name="translate_ocr_title">Text reading (OCR)</string>
+    <string name="translate_ocr_mlkit">Standard (ML Kit, built in)</string>
+    <string name="translate_ocr_paddle">Enhanced (PaddleOCR, downloads models once)</string>
+    <string name="translate_ocr_note">Enhanced reads comic text better. If it fails or the models are not downloaded, the standard reader is used</string>
     <string name="translate_window_from">From</string>
     <string name="translate_window_to">To</string>
     <string name="translate_window_title">Translation</string>

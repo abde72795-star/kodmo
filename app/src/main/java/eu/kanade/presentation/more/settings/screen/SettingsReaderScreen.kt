@@ -20,6 +20,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.WebtoonScaleType
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.translate.PageTranslationService
 import eu.kanade.tachiyomi.ui.reader.translate.StyleTemplate
+import eu.kanade.tachiyomi.ui.reader.translate.OcrChoice
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationEngine
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationLanguages
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
@@ -735,6 +736,15 @@ object SettingsReaderScreen : SearchableSettings {
                 ),
                 title = stringResource(KMR.strings.translate_window_engine),
                 subtitle = stringResource(KMR.strings.translate_engine_online_note),
+            ),
+            Preference.PreferenceItem.ListPreference(
+                preference = prefs.ocr(),
+                entries = persistentMapOf(
+                    OcrChoice.MLKIT.id to stringResource(KMR.strings.translate_ocr_mlkit),
+                    OcrChoice.PADDLE.id to stringResource(KMR.strings.translate_ocr_paddle),
+                ),
+                title = stringResource(KMR.strings.translate_ocr_title),
+                subtitle = stringResource(KMR.strings.translate_ocr_note),
             ),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(KMR.strings.pref_page_translation_ai_model),
