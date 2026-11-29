@@ -223,6 +223,7 @@ class WebtoonPageHolder(
                 val image = streamFn().use { process(Buffer().readFrom(it)) }
                 image to ImageUtil.isAnimatedAndSupported(image)
             }
+            val sourceBytes = withIOContext { source.peek().readByteArray() }
             val config = ReaderPageImageView.Config(
                 zoomDuration = viewer.config.doubleTapAnimDuration,
                 minimumScaleType = SubsamplingScaleImageView.SCALE_TYPE_FIT_WIDTH,
@@ -237,7 +238,7 @@ class WebtoonPageHolder(
                 removeErrorLayout()
             }
             if (!isAnimated && translationPreferences.enabled().get()) {
-                val translated = withIOContext { PageTranslationService.translate(source) }
+                val translated = PageTranslationService.translateBytes(sourceBytes)?.let { Buffer().write(it) }
                 if (translated != null) {
                     withUIContext {
                         frame.setImage(translated, false, config)
