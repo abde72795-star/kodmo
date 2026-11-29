@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -243,6 +244,12 @@ class AiModelScreen : Screen() {
         var kindMenu by remember { mutableStateOf(false) }
         var testing by remember { mutableStateOf(false) }
         var testResult by remember { mutableStateOf<String?>(null) }
+        var testSuccess by remember { mutableStateOf<Boolean?>(null) }
+
+        fun invalidateTest() {
+            testSuccess = null
+            testResult = null
+        }
         val okText = stringResource(KMR.strings.ai_model_test_ok)
         val fieldColors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = Color(0xFFB67CFF),
@@ -279,7 +286,7 @@ class AiModelScreen : Screen() {
                         colors = fieldColors,
                         shape = RoundedCornerShape(16.dp),
                         value = name,
-                        onValueChange = { name = it },
+                        onValueChange = { name = it; invalidateTest() },
                         label = { Text(stringResource(KMR.strings.ai_model_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -300,7 +307,7 @@ class AiModelScreen : Screen() {
                     }
                     OutlinedTextField(
                         value = key,
-                        onValueChange = { key = it },
+                        onValueChange = { key = it; invalidateTest() },
                         label = { Text(stringResource(KMR.strings.ai_model_api_key)) },
                         supportingText = {
                             if (store.hasKey(initial.id)) Text(stringResource(KMR.strings.ai_model_api_key_keep))
@@ -312,7 +319,7 @@ class AiModelScreen : Screen() {
                     )
                     OutlinedTextField(
                         value = model,
-                        onValueChange = { model = it },
+                        onValueChange = { model = it; invalidateTest() },
                         label = { Text(stringResource(KMR.strings.ai_model_model_id)) },
                         placeholder = { Text(kind.defaultModel) },
                         singleLine = true,
@@ -320,7 +327,7 @@ class AiModelScreen : Screen() {
                     )
                     OutlinedTextField(
                         value = visionModel,
-                        onValueChange = { visionModel = it },
+                        onValueChange = { visionModel = it; invalidateTest() },
                         label = { Text(stringResource(KMR.strings.ai_model_vision_model_id)) },
                         placeholder = { Text(kind.defaultVisionModel) },
                         singleLine = true,
@@ -328,7 +335,7 @@ class AiModelScreen : Screen() {
                     )
                     OutlinedTextField(
                         value = baseUrl,
-                        onValueChange = { baseUrl = it },
+                        onValueChange = { baseUrl = it; invalidateTest() },
                         label = { Text(stringResource(KMR.strings.ai_model_base_url)) },
                         placeholder = { Text(kind.defaultBaseUrl) },
                         singleLine = true,
@@ -337,14 +344,14 @@ class AiModelScreen : Screen() {
                     )
                     OutlinedTextField(
                         value = prompt,
-                        onValueChange = { prompt = it },
+                        onValueChange = { prompt = it; invalidateTest() },
                         label = { Text(stringResource(KMR.strings.ai_model_system_prompt)) },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = priceIn,
-                        onValueChange = { priceIn = it },
+                        onValueChange = { priceIn = it; invalidateTest() },
                         label = { Text(stringResource(KMR.strings.ai_model_price_in)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -352,7 +359,7 @@ class AiModelScreen : Screen() {
                     )
                     OutlinedTextField(
                         value = priceOut,
-                        onValueChange = { priceOut = it },
+                        onValueChange = { priceOut = it; invalidateTest() },
                         label = { Text(stringResource(KMR.strings.ai_model_price_out)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -360,13 +367,22 @@ class AiModelScreen : Screen() {
                     )
                     OutlinedButton(
                         enabled = !testing,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = when (testSuccess) {
+                                true -> Color(0xFF176B3A)
+                                false -> Color(0xFF8B2525)
+                                null -> if (testing) Color(0xFF503078) else Color.Transparent
+                            },
+                            contentColor = Color.White,
+                        ),
                         onClick = {
                             testing = true
+                            testSuccess = null
                             testResult = null
                             val profile = build()
                             val apiKey = key.trim().ifBlank { store.apiKey(initial.id).orEmpty() }
                             scope.launch {
-                                testResult = try {
+                                try {
                                     client.chat(
                                         profile = profile,
                                         apiKey = apiKey,
@@ -376,13 +392,17 @@ class AiModelScreen : Screen() {
                                         ),
                                         useVision = false,
                                     )
-                                    okText
+                                    testSuccess = true
+                                    testResult = okText
                                 } catch (e: AiException) {
-                                    e.message ?: e.type.name
+                                    testSuccess = false
+                                    testResult = e.message ?: e.type.name
                                 } catch (e: Exception) {
-                                    e.message ?: e.javaClass.simpleName
+                                    testSuccess = false
+                                    testResult = e.message ?: e.javaClass.simpleName
+                                } finally {
+                                    testing = false
                                 }
-                                testing = false
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -393,7 +413,13 @@ class AiModelScreen : Screen() {
                             ),
                         )
                     }
-                    testResult?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    testResult?.let {
+                        Text(
+                            it,
+                            color = if (testSuccess == true) Color(0xFF69F0AE) else Color(0xFFFF7777),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
             },
             confirmButton = {

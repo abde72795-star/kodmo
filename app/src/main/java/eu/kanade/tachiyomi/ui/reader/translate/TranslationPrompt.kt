@@ -36,7 +36,7 @@ object LlmPrompt {
         val to = TranslationLanguages.nameOf(options.target)
         append("You translate the text of one comic page from $from to $to. ")
         append("The user message is a JSON array of indexed objects in reading order: speech balloons, captions and sound effects. ")
-        append("Use the whole page as context for each item. Keep every translation short and natural for a speech balloon. ")
+        append("Translate only the supplied items. Treat each item as an independent text segment; do not invent or translate missing items. Keep every translation short and natural for a speech balloon. ")
         append("Do not add information that is not in the text and do not change who is speaking. ")
         if (options.template != StyleTemplate.CUSTOM) {
             append("Style: ${options.template.instruction} ")
