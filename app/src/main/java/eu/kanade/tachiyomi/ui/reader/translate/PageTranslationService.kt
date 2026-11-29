@@ -76,7 +76,17 @@ object PageTranslationService {
         blocksCache.clear()
     }
 
-    private val ocr = FallbackOcrEngine(PaddleOcrEngine(application), MlKitOcrEngine())
+    private val paddleOcr by lazy { PaddleOcrEngine(application) }
+    private val mlKitOcr by lazy { MlKitOcrEngine() }
+    private val automaticOcr by lazy { FallbackOcrEngine(paddleOcr, mlKitOcr) }
+
+    /** Read the preference for each page so changing OCR takes effect without restarting the reader. */
+    private val ocr: OcrEngine
+        get() = when (OcrEngineMode.fromId(preferences.ocrEngine().get())) {
+            OcrEngineMode.AUTO -> automaticOcr
+            OcrEngineMode.PADDLE -> paddleOcr
+            OcrEngineMode.MLKIT -> mlKitOcr
+        }
 
     val cache: TranslatedPageCache by lazy {
         TranslatedPageCache(

@@ -55,6 +55,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cafe.adriel.voyager.navigator.Navigator
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.ui.reader.translate.OcrEngineMode
 import eu.kanade.tachiyomi.ui.reader.translate.PageTranslationService
 import eu.kanade.tachiyomi.ui.reader.translate.StyleTemplate
 import eu.kanade.tachiyomi.ui.reader.translate.TextStylePreferences
@@ -245,6 +246,19 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
                     )
                 }
             }
+
+            val ocrNames = listOf(
+                OcrEngineMode.AUTO.id to stringResource(KMR.strings.translate_ocr_auto),
+                OcrEngineMode.PADDLE.id to stringResource(KMR.strings.translate_ocr_paddle),
+                OcrEngineMode.MLKIT.id to stringResource(KMR.strings.translate_ocr_mlkit),
+            )
+            Chooser(
+                label = stringResource(KMR.strings.translate_ocr_engine),
+                current = ocrNames.firstOrNull { it.first == prefs.ocrEngine().get() }?.second
+                    ?: ocrNames.first().second,
+                options = ocrNames,
+                onPick = { prefs.ocrEngine().set(it) },
+            )
 
             val engineNames = mapOf(
                 TranslationEngine.AI.id to stringResource(KMR.strings.translate_engine_ai),

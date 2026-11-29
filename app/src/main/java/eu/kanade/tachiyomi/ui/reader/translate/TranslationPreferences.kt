@@ -23,6 +23,9 @@ class TranslationPreferences(
     /** One of [TranslationEngine.id]: the AI model of the user, or the free online engine. */
     fun engine() = preferenceStore.getString("pref_page_translation_engine", TranslationEngine.AI.id)
 
+    /** OCR engine: automatic language-aware selection, PaddleOCR, or Google ML Kit. */
+    fun ocrEngine() = preferenceStore.getString("pref_page_translation_ocr_engine", OcrEngineMode.AUTO.id)
+
     fun targetLanguage() = preferenceStore.getString("pref_page_translation_target", "en")
 
     /** One of [StyleTemplate.id]. */
@@ -67,6 +70,7 @@ class TranslationPreferences(
         sourceLanguage().changes(),
         targetLanguage().changes(),
         engine().changes(),
+        ocrEngine().changes(),
         styleTemplate().changes(),
         customStyle().changes(),
         epoch().changes(),
@@ -108,6 +112,17 @@ enum class TextColorMode(val id: String) {
 enum class TranslationEngine(val id: String) {
     AI("ai"),
     ONLINE("online"),
+}
+
+enum class OcrEngineMode(val id: String) {
+    AUTO("auto"),
+    PADDLE("paddle"),
+    MLKIT("mlkit"),
+    ;
+
+    companion object {
+        fun fromId(id: String) = entries.firstOrNull { it.id == id } ?: AUTO
+    }
 }
 
 object TranslationLanguages {

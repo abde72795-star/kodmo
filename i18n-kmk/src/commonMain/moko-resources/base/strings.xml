@@ -411,6 +411,10 @@
     <string name="fonts_reset_style">Reset style</string>
 
     <!-- AI translation: reader window -->
+    <string name="translate_ocr_engine">OCR engine</string>
+    <string name="translate_ocr_auto">Automatic (recommended)</string>
+    <string name="translate_ocr_paddle">PaddleOCR</string>
+    <string name="translate_ocr_mlkit">Google ML Kit</string>
     <string name="translate_window_engine">Translate with</string>
     <string name="translate_engine_ai">My AI model</string>
     <string name="translate_engine_online">Online (Google, free)</string>

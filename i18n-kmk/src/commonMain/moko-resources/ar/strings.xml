@@ -207,4 +207,8 @@
     <string name="show_chapters_titles_title">عرض عناوين الفصول</string>
     <string name="pref_discord_configuration">افتح لتكوين ديسكورد RPC</string>
     <string name="pref_discord_show_timestamp_summary">عرض وقت النشاط</string>
+    <string name="translate_ocr_engine">محرك التعرّف على النص (OCR)</string>
+    <string name="translate_ocr_auto">تلقائي (موصى به)</string>
+    <string name="translate_ocr_paddle">PaddleOCR</string>
+    <string name="translate_ocr_mlkit">Google ML Kit</string>
 </resources>
