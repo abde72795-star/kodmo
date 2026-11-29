@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - exp/ai-tools
+      - feature/tachiyomi-r10778
     paths:
       - '**'
       - '!**.md'
