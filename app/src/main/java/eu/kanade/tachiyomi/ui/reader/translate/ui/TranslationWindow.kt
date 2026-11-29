@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,6 +45,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -58,6 +58,7 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.reader.translate.PageTranslationService
 import eu.kanade.tachiyomi.ui.reader.translate.StyleTemplate
 import eu.kanade.tachiyomi.ui.reader.translate.TextStylePreferences
+import eu.kanade.tachiyomi.ui.reader.translate.TranslationLanguages
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
 import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore
 import eu.kanade.tachiyomi.ui.reader.translate.font.FontStore
@@ -100,11 +101,13 @@ fun TranslationWindow() {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val density = LocalDensity.current
             when {
-                expanded -> Panel(
-                    maxPanelHeight = maxHeight * 0.55f,
-                    onOpenScreen = { screen = it },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
+                expanded -> {
+                    TranslationPanel(onOpenScreen = { screen = it })
+                    DisposableEffect(Unit) {
+                        TranslationWindowState.bounds = null
+                        onDispose { }
+                    }
+                }
                 hidden -> DisposableEffect(Unit) {
                     TranslationWindowState.bounds = null
                     onDispose { }
@@ -164,18 +167,20 @@ fun TranslationWindow() {
     }
 }
 
+/**
+ * The translation controls. It is a modal dialog in the middle of the screen: while it is open the reader
+ * and its menus are behind it, and a tap outside or the back gesture closes it.
+ */
 @Composable
-private fun Panel(
-    maxPanelHeight: androidx.compose.ui.unit.Dp,
-    onOpenScreen: (Screen) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
     val prefs = remember { Injekt.get<TranslationPreferences>() }
     val style = remember { Injekt.get<TextStylePreferences>() }
     val store = remember { Injekt.get<AiProfileStore>() }
     val fonts = remember { Injekt.get<FontStore>() }
     val enabled by prefs.enabled().collectAsState()
     val template by prefs.styleTemplate().collectAsState()
+    val source by prefs.sourceLanguage().collectAsState()
+    val target by prefs.targetLanguage().collectAsState()
     val defaultFont by style.defaultFontId().collectAsState()
     val profiles by store.profilesFlow().collectAsState(store.profiles())
     val defaultId by store.defaultIdFlow().collectAsState("")
@@ -183,135 +188,163 @@ private fun Panel(
     val status by PageTranslationService.status.collectAsState()
     val recent by PageTranslationService.recent.collectAsState()
     val active = profiles.firstOrNull { it.id == defaultId } ?: profiles.firstOrNull()
+    val autoLabel = stringResource(KMR.strings.pref_page_translation_auto)
+    fun languageName(code: String) = if (code == TranslationLanguages.AUTO) autoLabel else TranslationLanguages.nameOf(code)
 
-    DisposableEffect(Unit) { onDispose { TranslationWindowState.bounds = null } }
-
-    Column(
-        modifier = modifier
-            .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .fillMaxWidth()
-            .onGloballyPositioned {
-                val b = it.boundsInWindow()
-                TranslationWindowState.bounds = android.graphics.RectF(b.left, b.top, b.right, b.bottom)
-            }
-            .clip(RoundedCornerShape(20.dp))
-            .background(PanelColor)
-            .border(2.dp, Purple, RoundedCornerShape(20.dp))
-            .heightIn(max = maxPanelHeight)
-            .verticalScroll(rememberScrollState())
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    Dialog(
+        onDismissRequest = { TranslationWindowState.expanded.value = false },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(KMR.strings.translate_window_title),
-                color = Color.White,
-                fontSize = 16.sp,
-                modifier = Modifier.weight(1f),
-            )
-            GradientButton(stringResource(KMR.strings.translate_window_collapse)) {
-                TranslationWindowState.expanded.value = false
-            }
-        }
-
-        val statusText = when {
-            active == null -> stringResource(KMR.strings.translate_window_no_provider)
-            !store.hasKey(active.id) -> stringResource(KMR.strings.ai_model_no_key)
-            else -> when (val s = status) {
-                is PageTranslationService.Status.Working -> stringResource(KMR.strings.translate_window_status_working)
-                is PageTranslationService.Status.Done -> stringResource(KMR.strings.translate_window_status_done)
-                is PageTranslationService.Status.Failed ->
-                    stringResource(KMR.strings.translate_window_status_failed, s.message)
-                else -> stringResource(KMR.strings.translate_window_status_idle)
-            }
-        }
-        Text(statusText, color = Color(0xFFD1B3E0), fontSize = 13.sp)
-
-        if (profiles.isNotEmpty()) {
-            Chooser(
-                label = stringResource(KMR.strings.ai_model_provider),
-                current = active?.name.orEmpty(),
-                options = profiles.map { it.id to it.name },
-                onPick = { store.setDefault(it) },
-            )
-            active?.let { profile ->
-                val models = listOf(
-                    profile.effectiveModel,
-                    profile.providerKind.defaultModel,
-                    profile.effectiveVisionModel,
-                ).filter { it.isNotBlank() }.distinct()
-                Chooser(
-                    label = stringResource(KMR.strings.ai_model_model_id),
-                    current = profile.effectiveModel,
-                    options = models.map { it to it },
-                    onPick = { store.save(profile.copy(model = it)) },
+        val maxPanelHeight = LocalConfiguration.current.screenHeightDp.dp * 0.82f
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .heightIn(max = maxPanelHeight)
+                .clip(RoundedCornerShape(24.dp))
+                .background(PanelColor)
+                .border(2.dp, Purple, RoundedCornerShape(24.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(KMR.strings.translate_window_title),
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    modifier = Modifier.weight(1f),
                 )
-            }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (enabled) {
-                GradientButton(stringResource(KMR.strings.translate_window_show_original)) {
-                    prefs.enabled().set(false)
-                }
-                GradientButton(stringResource(KMR.strings.pref_page_translation_retranslate)) {
-                    prefs.requestRetranslate()
-                }
-            } else {
-                GradientButton(stringResource(KMR.strings.translate_window_start)) {
-                    prefs.enabled().set(true)
+                GradientButton(stringResource(KMR.strings.translate_window_collapse)) {
+                    TranslationWindowState.expanded.value = false
                 }
             }
-        }
 
-        val templateNames = mapOf(
-            StyleTemplate.PROFESSIONAL.id to stringResource(KMR.strings.page_translation_style_professional),
-            StyleTemplate.NATURAL.id to stringResource(KMR.strings.page_translation_style_natural),
-            StyleTemplate.LITERAL.id to stringResource(KMR.strings.page_translation_style_literal),
-            StyleTemplate.NOVEL.id to stringResource(KMR.strings.page_translation_style_novel),
-            StyleTemplate.MANHWA.id to stringResource(KMR.strings.page_translation_style_manhwa),
-            StyleTemplate.YOUTH.id to stringResource(KMR.strings.page_translation_style_youth),
-            StyleTemplate.CUSTOM.id to stringResource(KMR.strings.page_translation_style_custom),
-        )
-        Chooser(
-            label = stringResource(KMR.strings.pref_page_translation_style),
-            current = templateNames[template].orEmpty(),
-            options = templateNames.toList(),
-            onPick = { prefs.styleTemplate().set(it) },
-        )
-        val systemFont = stringResource(KMR.strings.fonts_system)
-        Chooser(
-            label = stringResource(KMR.strings.fonts_default),
-            current = fontList.firstOrNull { it.id == defaultFont }?.name ?: systemFont,
-            options = listOf("" to systemFont) + fontList.map { it.id to it.name },
-            onPick = { style.defaultFontId().set(it) },
-        )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.weight(1f)) {
+                    Chooser(
+                        label = stringResource(KMR.strings.translate_window_from),
+                        current = languageName(source),
+                        options = listOf(TranslationLanguages.AUTO to autoLabel) + TranslationLanguages.all,
+                        onPick = { prefs.sourceLanguage().set(it) },
+                    )
+                }
+                GradientButton("⇄") {
+                    if (source != TranslationLanguages.AUTO) {
+                        prefs.sourceLanguage().set(target)
+                        prefs.targetLanguage().set(source)
+                    }
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    Chooser(
+                        label = stringResource(KMR.strings.translate_window_to),
+                        current = languageName(target),
+                        options = TranslationLanguages.all,
+                        onPick = { prefs.targetLanguage().set(it) },
+                    )
+                }
+            }
 
-        recent?.let { page ->
-            Text(
-                stringResource(KMR.strings.translate_window_original) + " → " +
-                    stringResource(KMR.strings.translate_window_translated) +
-                    if (page.usedVision) " · " + stringResource(KMR.strings.translate_window_vision_used) else "",
-                color = Color(0xFFD1B3E0),
+            val statusText = when {
+                active == null -> stringResource(KMR.strings.translate_window_no_provider)
+                !store.hasKey(active.id) -> stringResource(KMR.strings.ai_model_no_key)
+                else -> when (val s = status) {
+                    is PageTranslationService.Status.Working ->
+                        stringResource(KMR.strings.translate_window_status_working)
+                    is PageTranslationService.Status.Done -> stringResource(KMR.strings.translate_window_status_done)
+                    is PageTranslationService.Status.Failed ->
+                        stringResource(KMR.strings.translate_window_status_failed, s.message)
+                    else -> stringResource(KMR.strings.translate_window_status_idle)
+                }
+            }
+            Text(statusText, color = Color(0xFFD1B3E0), fontSize = 13.sp)
+
+            if (profiles.isNotEmpty()) {
+                Chooser(
+                    label = stringResource(KMR.strings.ai_model_provider),
+                    current = active?.name.orEmpty(),
+                    options = profiles.map { it.id to it.name },
+                    onPick = { store.setDefault(it) },
+                )
+                active?.let { profile ->
+                    val models = listOf(
+                        profile.effectiveModel,
+                        profile.providerKind.defaultModel,
+                        profile.effectiveVisionModel,
+                    ).filter { it.isNotBlank() }.distinct()
+                    Chooser(
+                        label = stringResource(KMR.strings.ai_model_model_id),
+                        current = profile.effectiveModel,
+                        options = models.map { it to it },
+                        onPick = { store.save(profile.copy(model = it)) },
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (enabled) {
+                    GradientButton(stringResource(KMR.strings.pref_page_translation_retranslate)) {
+                        prefs.requestRetranslate()
+                    }
+                    GradientButton(stringResource(KMR.strings.translate_window_show_original)) {
+                        prefs.enabled().set(false)
+                    }
+                } else {
+                    GradientButton(stringResource(KMR.strings.translate_window_start)) {
+                        prefs.enabled().set(true)
+                    }
+                }
+            }
+
+            val templateNames = mapOf(
+                StyleTemplate.PROFESSIONAL.id to stringResource(KMR.strings.page_translation_style_professional),
+                StyleTemplate.NATURAL.id to stringResource(KMR.strings.page_translation_style_natural),
+                StyleTemplate.LITERAL.id to stringResource(KMR.strings.page_translation_style_literal),
+                StyleTemplate.NOVEL.id to stringResource(KMR.strings.page_translation_style_novel),
+                StyleTemplate.MANHWA.id to stringResource(KMR.strings.page_translation_style_manhwa),
+                StyleTemplate.YOUTH.id to stringResource(KMR.strings.page_translation_style_youth),
+                StyleTemplate.CUSTOM.id to stringResource(KMR.strings.page_translation_style_custom),
+            )
+            Chooser(
+                label = stringResource(KMR.strings.pref_page_translation_style),
+                current = templateNames[template].orEmpty(),
+                options = templateNames.toList(),
+                onPick = { prefs.styleTemplate().set(it) },
+            )
+            val systemFont = stringResource(KMR.strings.fonts_system)
+            Chooser(
+                label = stringResource(KMR.strings.fonts_default),
+                current = fontList.firstOrNull { it.id == defaultFont }?.name ?: systemFont,
+                options = listOf("" to systemFont) + fontList.map { it.id to it.name },
+                onPick = { style.defaultFontId().set(it) },
+            )
+
+            recent?.let { page ->
+                Text(
+                    stringResource(KMR.strings.translate_window_original) + " → " +
+                        stringResource(KMR.strings.translate_window_translated) +
+                        if (page.usedVision) " · " + stringResource(KMR.strings.translate_window_vision_used) else "",
+                    color = Color(0xFFD1B3E0),
+                    fontSize = 12.sp,
+                )
+                page.items.take(MAX_LISTED).forEach { (original, translated) ->
+                    Column {
+                        Text(original, color = Color(0xFF9E9E9E), fontSize = 12.sp)
+                        Text(translated, color = Color.White, fontSize = 14.sp)
+                    }
+                }
+            } ?: Text(
+                stringResource(KMR.strings.translate_window_nothing),
+                color = Color(0xFF9E9E9E),
                 fontSize = 12.sp,
             )
-            page.items.take(MAX_LISTED).forEach { (original, translated) ->
-                Column {
-                    Text(original, color = Color(0xFF9E9E9E), fontSize = 12.sp)
-                    Text(translated, color = Color.White, fontSize = 14.sp)
-                }
-            }
-        } ?: Text(
-            stringResource(KMR.strings.translate_window_nothing),
-            color = Color(0xFF9E9E9E),
-            fontSize = 12.sp,
-        )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GradientButton(stringResource(KMR.strings.translate_window_api_settings)) { onOpenScreen(AiModelScreen()) }
-            GradientButton(stringResource(KMR.strings.translate_window_font_settings)) {
-                onOpenScreen(FontManagerScreen())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GradientButton(stringResource(KMR.strings.translate_window_api_settings)) {
+                    onOpenScreen(AiModelScreen())
+                }
+                GradientButton(stringResource(KMR.strings.translate_window_font_settings)) {
+                    onOpenScreen(FontManagerScreen())
+                }
             }
         }
     }
