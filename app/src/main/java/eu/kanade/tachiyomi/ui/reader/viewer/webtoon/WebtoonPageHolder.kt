@@ -220,30 +220,30 @@ class WebtoonPageHolder(
 
         try {
             val (source, isAnimated) = withIOContext {
-                val source = streamFn().use { process(Buffer().readFrom(it)) }
-                val isAnimated = ImageUtil.isAnimatedAndSupported(source)
-                // KMK -->
-                val shownSource = if (!isAnimated && translationPreferences.enabled().get()) {
-                    PageTranslationService.translate(source) ?: source
-                } else {
-                    source
-                }
-                Pair(shownSource, isAnimated)
-                // KMK <--
+                val image = streamFn().use { process(Buffer().readFrom(it)) }
+                image to ImageUtil.isAnimatedAndSupported(image)
             }
+            val config = ReaderPageImageView.Config(
+                zoomDuration = viewer.config.doubleTapAnimDuration,
+                minimumScaleType = SubsamplingScaleImageView.SCALE_TYPE_FIT_WIDTH,
+                cropBorders =
+                (viewer.config.imageCropBorders && viewer.isContinuous) ||
+                    (viewer.config.continuousCropBorders && !viewer.isContinuous),
+            )
+            // Always reveal the original page first. A slow or unavailable AI provider must
+            // never leave the reader on a black/loading page.
             withUIContext {
-                frame.setImage(
-                    source,
-                    isAnimated,
-                    ReaderPageImageView.Config(
-                        zoomDuration = viewer.config.doubleTapAnimDuration,
-                        minimumScaleType = SubsamplingScaleImageView.SCALE_TYPE_FIT_WIDTH,
-                        cropBorders =
-                        (viewer.config.imageCropBorders && viewer.isContinuous) ||
-                            (viewer.config.continuousCropBorders && !viewer.isContinuous),
-                    ),
-                )
+                frame.setImage(source, isAnimated, config)
                 removeErrorLayout()
+            }
+            if (!isAnimated && translationPreferences.enabled().get()) {
+                val translated = withIOContext { PageTranslationService.translate(source) }
+                if (translated != null) {
+                    withUIContext {
+                        frame.setImage(translated, false, config)
+                        removeErrorLayout()
+                    }
+                }
             }
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e)
