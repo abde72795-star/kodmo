@@ -185,8 +185,12 @@ class AiModelScreen : Screen() {
                     },
                     style = MaterialTheme.typography.bodySmall,
                 )
-                if (isDefault) Text(stringResource(KMR.strings.ai_model_default), color = MaterialTheme.colorScheme.primary)
-                if (isFallback) Text(stringResource(KMR.strings.ai_model_fallback), color = MaterialTheme.colorScheme.tertiary)
+                if (isDefault) {
+                    Text(stringResource(KMR.strings.ai_model_default), color = MaterialTheme.colorScheme.primary)
+                }
+                if (isFallback) {
+                    Text(stringResource(KMR.strings.ai_model_fallback), color = MaterialTheme.colorScheme.tertiary)
+                }
                 if (usage.requests > 0) {
                     Text(
                         text = stringResource(
@@ -286,7 +290,10 @@ class AiModelScreen : Screen() {
                         colors = fieldColors,
                         shape = RoundedCornerShape(16.dp),
                         value = name,
-                        onValueChange = { name = it; invalidateTest() },
+                        onValueChange = {
+                            name = it
+                            invalidateTest()
+                        },
                         label = { Text(stringResource(KMR.strings.ai_model_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -301,13 +308,17 @@ class AiModelScreen : Screen() {
                                 onClick = {
                                     kind = option
                                     kindMenu = false
+                                    invalidateTest()
                                 },
                             )
                         }
                     }
                     OutlinedTextField(
                         value = key,
-                        onValueChange = { key = it; invalidateTest() },
+                        onValueChange = {
+                            key = it
+                            invalidateTest()
+                        },
                         label = { Text(stringResource(KMR.strings.ai_model_api_key)) },
                         supportingText = {
                             if (store.hasKey(initial.id)) Text(stringResource(KMR.strings.ai_model_api_key_keep))
@@ -319,7 +330,10 @@ class AiModelScreen : Screen() {
                     )
                     OutlinedTextField(
                         value = model,
-                        onValueChange = { model = it; invalidateTest() },
+                        onValueChange = {
+                            model = it
+                            invalidateTest()
+                        },
                         label = { Text(stringResource(KMR.strings.ai_model_model_id)) },
                         placeholder = { Text(kind.defaultModel) },
                         singleLine = true,
@@ -327,7 +341,10 @@ class AiModelScreen : Screen() {
                     )
                     OutlinedTextField(
                         value = visionModel,
-                        onValueChange = { visionModel = it; invalidateTest() },
+                        onValueChange = {
+                            visionModel = it
+                            invalidateTest()
+                        },
                         label = { Text(stringResource(KMR.strings.ai_model_vision_model_id)) },
                         placeholder = { Text(kind.defaultVisionModel) },
                         singleLine = true,
@@ -335,7 +352,10 @@ class AiModelScreen : Screen() {
                     )
                     OutlinedTextField(
                         value = baseUrl,
-                        onValueChange = { baseUrl = it; invalidateTest() },
+                        onValueChange = {
+                            baseUrl = it
+                            invalidateTest()
+                        },
                         label = { Text(stringResource(KMR.strings.ai_model_base_url)) },
                         placeholder = { Text(kind.defaultBaseUrl) },
                         singleLine = true,
@@ -344,14 +364,20 @@ class AiModelScreen : Screen() {
                     )
                     OutlinedTextField(
                         value = prompt,
-                        onValueChange = { prompt = it; invalidateTest() },
+                        onValueChange = {
+                            prompt = it
+                            invalidateTest()
+                        },
                         label = { Text(stringResource(KMR.strings.ai_model_system_prompt)) },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = priceIn,
-                        onValueChange = { priceIn = it; invalidateTest() },
+                        onValueChange = {
+                            priceIn = it
+                            invalidateTest()
+                        },
                         label = { Text(stringResource(KMR.strings.ai_model_price_in)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -359,7 +385,10 @@ class AiModelScreen : Screen() {
                     )
                     OutlinedTextField(
                         value = priceOut,
-                        onValueChange = { priceOut = it; invalidateTest() },
+                        onValueChange = {
+                            priceOut = it
+                            invalidateTest()
+                        },
                         label = { Text(stringResource(KMR.strings.ai_model_price_out)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
