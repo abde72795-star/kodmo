@@ -44,8 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -58,6 +58,7 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.reader.translate.PageTranslationService
 import eu.kanade.tachiyomi.ui.reader.translate.StyleTemplate
 import eu.kanade.tachiyomi.ui.reader.translate.TextStylePreferences
+import eu.kanade.tachiyomi.ui.reader.translate.TranslationEngine
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationLanguages
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
 import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore
@@ -181,6 +182,7 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
     val template by prefs.styleTemplate().collectAsState()
     val source by prefs.sourceLanguage().collectAsState()
     val target by prefs.targetLanguage().collectAsState()
+    val engine by prefs.engine().collectAsState()
     val defaultFont by style.defaultFontId().collectAsState()
     val profiles by store.profilesFlow().collectAsState(store.profiles())
     val defaultId by store.defaultIdFlow().collectAsState("")
@@ -244,9 +246,21 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
                 }
             }
 
+            val engineNames = mapOf(
+                TranslationEngine.AI.id to stringResource(KMR.strings.translate_engine_ai),
+                TranslationEngine.ONLINE.id to stringResource(KMR.strings.translate_engine_online),
+            )
+            Chooser(
+                label = stringResource(KMR.strings.translate_window_engine),
+                current = engineNames[engine].orEmpty(),
+                options = engineNames.toList(),
+                onPick = { prefs.engine().set(it) },
+            )
+
+            val online = engine == TranslationEngine.ONLINE.id
             val statusText = when {
-                active == null -> stringResource(KMR.strings.translate_window_no_provider)
-                !store.hasKey(active.id) -> stringResource(KMR.strings.ai_model_no_key)
+                !online && active == null -> stringResource(KMR.strings.translate_window_no_provider)
+                !online && active != null && !store.hasKey(active.id) -> stringResource(KMR.strings.ai_model_no_key)
                 else -> when (val s = status) {
                     is PageTranslationService.Status.Working ->
                         stringResource(KMR.strings.translate_window_status_working)
@@ -258,7 +272,7 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
             }
             Text(statusText, color = Color(0xFFD1B3E0), fontSize = 13.sp)
 
-            if (profiles.isNotEmpty()) {
+            if (!online && profiles.isNotEmpty()) {
                 Chooser(
                     label = stringResource(KMR.strings.ai_model_provider),
                     current = active?.name.orEmpty(),

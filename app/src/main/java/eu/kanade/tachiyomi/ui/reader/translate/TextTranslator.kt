@@ -24,6 +24,7 @@ class TextTranslator(
     private val store: AiProfileStore,
     private val client: AiClient,
     private val preferences: TranslationPreferences,
+    private val google: GoogleWebTranslator,
 ) {
     private fun options(profile: AiProfile, request: TranslateRequest, vision: Boolean) = PromptOptions(
         source = request.source,
@@ -39,6 +40,7 @@ class TextTranslator(
 
     /** Everything that changes the translated text, for the cache key. Never contains the API key. */
     fun signature(): String {
+        if (online()) return "google|e${preferences.epoch().get()}"
         val profile = store.defaultProfile() ?: return "none"
         val vision = preferences.visionEnabled().get() && profile.supportsVision
         val model = if (vision) profile.effectiveVisionModel else profile.effectiveModel
@@ -48,7 +50,12 @@ class TextTranslator(
             "|e${preferences.epoch().get()}"
     }
 
+    private fun online() = preferences.engine().get() == TranslationEngine.ONLINE.id
+
     suspend fun translate(request: TranslateRequest): TranslateResult {
+        if (online()) {
+            return TranslateResult(google.translate(request.texts, request.source, request.target), false, "Google")
+        }
         val primary = store.defaultProfile()
             ?: throw PageTranslationException("Add an AI model first (Reader settings > Your AI model)")
         try {

@@ -20,6 +20,9 @@ class TranslationPreferences(
     /** Language code of the text in the page, or [TranslationLanguages.AUTO]. */
     fun sourceLanguage() = preferenceStore.getString("pref_page_translation_source", TranslationLanguages.AUTO)
 
+    /** One of [TranslationEngine.id]: the AI model of the user, or the free online engine. */
+    fun engine() = preferenceStore.getString("pref_page_translation_engine", TranslationEngine.AI.id)
+
     fun targetLanguage() = preferenceStore.getString("pref_page_translation_target", "en")
 
     /** One of [StyleTemplate.id]. */
@@ -63,6 +66,7 @@ class TranslationPreferences(
         enabled().changes(),
         sourceLanguage().changes(),
         targetLanguage().changes(),
+        engine().changes(),
         styleTemplate().changes(),
         customStyle().changes(),
         epoch().changes(),
@@ -99,6 +103,11 @@ enum class TextColorMode(val id: String) {
     companion object {
         fun fromId(id: String) = entries.firstOrNull { it.id == id } ?: AUTO
     }
+}
+
+enum class TranslationEngine(val id: String) {
+    AI("ai"),
+    ONLINE("online"),
 }
 
 object TranslationLanguages {

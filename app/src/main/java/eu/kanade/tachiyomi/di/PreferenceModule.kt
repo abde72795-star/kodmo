@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.reader.translate.GoogleWebTranslator
 import eu.kanade.tachiyomi.ui.reader.translate.TextStylePreferences
 import eu.kanade.tachiyomi.ui.reader.translate.TextTranslator
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
@@ -83,7 +84,7 @@ class PreferenceModule(val app: Application) : InjektModule {
             AiClient(get<NetworkHelper>().client)
         }
         addSingletonFactory {
-            TextTranslator(get(), get(), get())
+            TextTranslator(get(), get(), get(), GoogleWebTranslator(get<NetworkHelper>().client))
         }
         // KMK <--
         addSingletonFactory {

@@ -152,6 +152,18 @@ class PageTranslationLogicTest {
     }
 
     @Test
+    fun `google web reply is joined and the request carries languages and text`() {
+        val body = """[[["مرحبا ","Hello ",null,null,10],["بالعالم","world",null,null,10]],null,"en"]"""
+        GoogleWebTranslator.parse(body, "Hello world") shouldBe "مرحبا بالعالم"
+        GoogleWebTranslator.parse("[[]]", "keep me") shouldBe "keep me"
+        val url = GoogleWebTranslator.buildUrl("Hi there", TranslationLanguages.AUTO, "zh")
+        url.queryParameter("sl") shouldBe "auto"
+        url.queryParameter("tl") shouldBe "zh-CN"
+        url.queryParameter("q") shouldBe "Hi there"
+        shouldThrow<PageTranslationException> { GoogleWebTranslator.parse("not json", "x") }
+    }
+
+    @Test
     fun `claude call uses x-api-key and version header`() = runBlocking {
         var seen: Request? = null
         val client = AiClient(

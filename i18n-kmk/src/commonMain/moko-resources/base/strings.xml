@@ -411,6 +411,10 @@
     <string name="fonts_reset_style">Reset style</string>
 
     <!-- AI translation: reader window -->
+    <string name="translate_window_engine">Translate with</string>
+    <string name="translate_engine_ai">My AI model</string>
+    <string name="translate_engine_online">Online (Google, free)</string>
+    <string name="translate_engine_online_note">Online sends only the page text to Google. No key and no style instructions</string>
     <string name="translate_window_from">From</string>
     <string name="translate_window_to">To</string>
     <string name="translate_window_title">Translation</string>
