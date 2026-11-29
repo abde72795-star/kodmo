@@ -62,10 +62,12 @@ object LlmPrompt {
 
     fun user(texts: List<String>): String = buildJsonArray {
         texts.forEachIndexed { index, text ->
-            add(buildJsonObject {
-                put("i", index)
-                put("t", text)
-            })
+            add(
+                buildJsonObject {
+                    put("i", index)
+                    put("t", text)
+                },
+            )
         }
     }.toString()
 
