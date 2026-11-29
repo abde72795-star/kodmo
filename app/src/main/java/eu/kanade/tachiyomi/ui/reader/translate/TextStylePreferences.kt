@@ -129,8 +129,8 @@ class TextStylePreferences(
     }
 
     /** Emits when any appearance setting changes, so open pages can be redrawn. */
-    fun changes(): Flow<Any> = combine(
-        listOf(
+    fun changes(): Flow<Any> = combine<Any, List<Any>>(
+        listOf<Flow<Any>>(
             defaultFontId().changes(), languageFonts().changes(), fontScale().changes(), weight().changes(),
             textColorMode().changes(), customColor().changes(), strokeEnabled().changes(), strokeColor().changes(),
             strokeCustomColor().changes(), strokeWidth().changes(), shadowEnabled().changes(), shadowColor().changes(),

@@ -59,7 +59,7 @@ class TranslationPreferences(
 
     /** Emits whenever a setting that changes the translated page changes, so open pages can reload. */
     @OptIn(FlowPreview::class)
-    fun reloadSignal(extra: Flow<Any>): Flow<List<Any>> = combine(
+    fun reloadSignal(extra: Flow<Any>): Flow<List<Any>> = combine<Any, List<Any>>(
         enabled().changes(),
         sourceLanguage().changes(),
         targetLanguage().changes(),
