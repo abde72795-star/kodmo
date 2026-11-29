@@ -2,6 +2,8 @@ import mihon.buildlogic.Config
 import mihon.buildlogic.getBuildTime
 import mihon.buildlogic.getCommitCount
 import mihon.buildlogic.getGitSha
+import java.net.URL
+import java.security.MessageDigest
 
 plugins {
     id("mihon.android.application")
@@ -211,11 +213,11 @@ val downloadPaddleOcrModels = tasks.register("downloadPaddleOcrModels") {
             val output = modelDir.file(relativePath).asFile
             output.parentFile.mkdirs()
             fun sha256(file: java.io.File): String =
-                java.security.MessageDigest.getInstance("SHA-256")
+                MessageDigest.getInstance("SHA-256")
                     .digest(file.readBytes())
                     .joinToString("") { "%02x".format(it) }
             if (!output.exists() || sha256(output) != expectedSha256) {
-                java.net.URL(url).openStream().use { input ->
+                URL(url).openStream().use { input ->
                     output.outputStream().use { destination -> input.copyTo(destination) }
                 }
             }
