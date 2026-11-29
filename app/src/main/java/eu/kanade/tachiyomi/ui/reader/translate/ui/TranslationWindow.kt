@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -121,7 +121,7 @@ fun TranslationWindow() {
                     var y by remember { mutableFloatStateOf(prefs.popupIconY().get().coerceIn(0f, 1f) * maxY) }
                     Box(
                         modifier = Modifier
-                            .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
+                            .absoluteOffset { IntOffset(x.roundToInt(), y.roundToInt()) }
                             .size(52.dp)
                             .onGloballyPositioned {
                                 val b = it.boundsInWindow()
