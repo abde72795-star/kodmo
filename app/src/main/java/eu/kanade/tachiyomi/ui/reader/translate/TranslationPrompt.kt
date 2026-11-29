@@ -3,6 +3,10 @@ package eu.kanade.tachiyomi.ui.reader.translate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -31,7 +35,7 @@ object LlmPrompt {
         }
         val to = TranslationLanguages.nameOf(options.target)
         append("You translate the text of one comic page from $from to $to. ")
-        append("The user message is a JSON array of strings in reading order: speech balloons, captions and sound effects. ")
+        append("The user message is a JSON array of indexed objects in reading order: speech balloons, captions and sound effects. ")
         append("Use the whole page as context for each item. Keep every translation short and natural for a speech balloon. ")
         append("Do not add information that is not in the text and do not change who is speaking. ")
         if (options.template != StyleTemplate.CUSTOM) {
@@ -52,11 +56,11 @@ object LlmPrompt {
         if (options.withImage) {
             append("An image of the page is attached; use it only as context (speaker, tone), the strings are what you translate. ")
         }
-        append("Reply with ONLY a JSON array of strings with exactly the same number of items in the same order, ")
+        append("Reply with ONLY a JSON array of objects in the form [{\"i\":0,\"t\":\"translation\"}], preserving every input index exactly once, ")
         append("no commentary and no code fences.")
     }
 
-    fun user(texts: List<String>): String = buildJsonArray { texts.forEach { add(JsonPrimitive(it)) } }.toString()
+    fun user(texts: List<String>): String = buildJsonArray {\n        texts.forEachIndexed { index, text ->\n            add(buildJsonObject {\n                put("i", index)\n                put("t", text)\n            })\n        }\n    }.toString()
 
     /** Extracts the JSON array of strings from an LLM reply, tolerating code fences and prose around it. */
     fun parse(reply: String, expected: Int): List<String> {
@@ -68,8 +72,25 @@ object LlmPrompt {
         } catch (e: Exception) {
             throw PageTranslationException("The translation reply is not valid JSON", e)
         }
-        val items = (element as? JsonArray)?.map { it.jsonPrimitive.contentOrNull.orEmpty() }
+        val array = element as? JsonArray
             ?: throw PageTranslationException("The translation reply is not a list")
+        val items = if (array.firstOrNull() is JsonPrimitive) {
+            // Backward-compatible with providers still returning the older positional string array.
+            array.map { it.jsonPrimitive.contentOrNull.orEmpty() }
+        } else {
+            val indexed = array.mapNotNull { item ->
+                val obj = item as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
+                val index = obj["i"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+                val text = obj["t"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                index to text
+            }
+            if (indexed.size != array.size || indexed.map { it.first }.toSet().size != expected ||
+                indexed.any { it.first !in 0 until expected }
+            ) {
+                throw PageTranslationException("The provider returned invalid or duplicate text indexes")
+            }
+            indexed.sortedBy { it.first }.map { it.second }
+        }
         if (items.size != expected) {
             throw PageTranslationException("The provider returned ${items.size} items instead of $expected")
         }
