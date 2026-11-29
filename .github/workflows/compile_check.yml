@@ -43,7 +43,8 @@ jobs:
           annotate() {
             # $1 = title, $2 = log file
             {
-              grep -E '^e: |error:|FAILED|What went wrong|Execution failed|Violations|^\s+\+|^\s+-|\.kt' "$2" | head -n 70
+              grep -E '^e: ' "$2" | head -n 45
+              grep -vE '^w: ' "$2" | grep -E 'error:|FAILED|Execution failed|Violations|^\s+\+|^\s+-|\.kt' | head -n 25
               grep -A8 'What went wrong' "$2" | head -n 14
             } | sed 's#file://##; s#/home/runner/work/[^/]*/[^/]*/##' > errors.txt
             msg="$(sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g' errors.txt | cut -c1-6000)"

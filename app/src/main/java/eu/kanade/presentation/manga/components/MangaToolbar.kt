@@ -26,6 +26,7 @@ import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.feed.SourceFeedScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import eu.kanade.tachiyomi.ui.manga.gaps.ChapterGapsRequest
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
@@ -176,6 +177,14 @@ fun MangaToolbar(
                             ),
                         )
                     }
+                    // KMK -->
+                    add(
+                        AppBar.OverflowAction(
+                            title = stringResource(KMR.strings.gaps_scan),
+                            onClick = { ChapterGapsRequest.visible.value = true },
+                        ),
+                    )
+                    // KMK <--
                     if (onClickShare != null) {
                         add(
                             AppBar.OverflowAction(

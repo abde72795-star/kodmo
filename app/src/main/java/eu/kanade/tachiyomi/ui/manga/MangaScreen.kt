@@ -74,6 +74,9 @@ import eu.kanade.tachiyomi.ui.browse.source.feed.SourceFeedScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
+import eu.kanade.tachiyomi.ui.manga.gaps.ChapterGapsDialog
+import eu.kanade.tachiyomi.ui.manga.gaps.ChapterGapsRequest
+import eu.kanade.tachiyomi.ui.manga.gaps.GapChapter
 import eu.kanade.tachiyomi.ui.manga.merged.EditMergedSettingsDialog
 import eu.kanade.tachiyomi.ui.manga.notes.MangaNotesScreen
 import eu.kanade.tachiyomi.ui.manga.track.TrackInfoDialogHomeScreen
@@ -265,6 +268,20 @@ class MangaScreen(
         val isHentaiEnabled: Boolean = Injekt.get<ExhPreferences>().isHentaiEnabled().get()
         val isConfigurableSource = successState.source.anyIs<ConfigurableSource>() ||
             (successState.source.isEhBasedSource() && isHentaiEnabled)
+        // KMK <--
+
+        // KMK -->
+        val showGaps by ChapterGapsRequest.visible.collectAsState()
+        if (showGaps) {
+            ChapterGapsDialog(
+                title = successState.manga.title,
+                ownSourceId = successState.manga.source,
+                chapters = successState.chapters.map {
+                    GapChapter(it.chapter.chapterNumber, it.chapter.name, it.sourceName)
+                },
+                onDismiss = { ChapterGapsRequest.visible.value = false },
+            )
+        }
         // KMK <--
 
         MangaScreen(
