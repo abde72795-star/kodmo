@@ -3,13 +3,13 @@ package eu.kanade.tachiyomi.ui.reader.translate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 /** What the user asked for, as plain values (no Android classes) so the prompt is unit tested. */
 data class PromptOptions(
@@ -60,7 +60,14 @@ object LlmPrompt {
         append("no commentary and no code fences.")
     }
 
-    fun user(texts: List<String>): String = buildJsonArray {\n        texts.forEachIndexed { index, text ->\n            add(buildJsonObject {\n                put("i", index)\n                put("t", text)\n            })\n        }\n    }.toString()
+    fun user(texts: List<String>): String = buildJsonArray {
+        texts.forEachIndexed { index, text ->
+            add(buildJsonObject {
+                put("i", index)
+                put("t", text)
+            })
+        }
+    }.toString()
 
     /** Extracts the JSON array of strings from an LLM reply, tolerating code fences and prose around it. */
     fun parse(reply: String, expected: Int): List<String> {
