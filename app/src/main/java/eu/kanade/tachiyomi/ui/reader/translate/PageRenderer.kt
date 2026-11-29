@@ -16,6 +16,23 @@ import kotlin.math.min
 data class RenderStyle(
     val fontScale: Float = 1f,
     val textColor: TextColorMode = TextColorMode.AUTO,
+    val customColor: Int = Color.BLACK,
+    val weight: Int = 700,
+    /** Imported font file; null draws with the system font. */
+    val fontPath: String? = null,
+    /** Hash of the font file, part of the cache key so replacing a font redraws pages. */
+    val fontKey: String = "",
+    val strokeEnabled: Boolean = true,
+    /** null: opposite of the text colour. */
+    val strokeColor: Int? = null,
+    val strokeWidth: Float = 0.11f,
+    val shadowEnabled: Boolean = false,
+    val shadowColor: Int = Color.argb(160, 0, 0, 0),
+    val shadowRadius: Float = 0.08f,
+    val lineSpacing: Float = 0.95f,
+    val lineHeightExtra: Float = 0f,
+    val alignment: TextAlign = TextAlign.CENTER,
+    val opacity: Float = 1f,
 )
 
 /**
@@ -25,7 +42,7 @@ data class RenderStyle(
 object PageRenderer {
 
     /** Part of the cache key, bump when the output of [render] changes. */
-    const val VERSION = 1
+    const val VERSION = 2
 
     private const val PADDING_PX = 4
     private const val MIN_TEXT_PX = 9f
@@ -45,6 +62,8 @@ object PageRenderer {
         }
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         for (p in prepared) {
+            // Items the model left empty (e.g. sound effects the reader chose not to translate) stay untouched.
+            if (p.block.translated.isBlank()) continue
             fill.color = p.background
             val radius = min(p.area.width(), p.area.height()) * 0.12f
             canvas.drawRoundRect(RectF(p.area), radius, radius, fill)
@@ -105,53 +124,89 @@ object PageRenderer {
     internal fun pickTextColor(background: Int, mode: TextColorMode): Int = when (mode) {
         TextColorMode.BLACK -> Color.BLACK
         TextColorMode.WHITE -> Color.WHITE
-        TextColorMode.AUTO -> if (luminance(background) > 140) Color.BLACK else Color.WHITE
+        TextColorMode.AUTO, TextColorMode.CUSTOM -> if (luminance(background) > 140) Color.BLACK else Color.WHITE
     }
+
+    private val typefaces = java.util.concurrent.ConcurrentHashMap<String, Typeface>()
+
+    private fun baseTypeface(style: RenderStyle): Typeface {
+        val custom = style.fontPath?.let { path ->
+            typefaces[path] ?: Typeface.Builder(java.io.File(path)).build()?.also { typefaces[path] = it }
+        } ?: Typeface.DEFAULT
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            Typeface.create(custom, style.weight.coerceIn(100, 900), false)
+        } else {
+            Typeface.create(custom, if (style.weight >= 600) Typeface.BOLD else Typeface.NORMAL)
+        }
+    }
+
+    private fun withOpacity(color: Int, opacity: Float): Int =
+        Color.argb((Color.alpha(color) * opacity.coerceIn(0f, 1f)).toInt(), Color.red(color), Color.green(color), Color.blue(color))
 
     private fun drawFitted(canvas: Canvas, text: String, area: Rect, background: Int, style: RenderStyle) {
         val inner = Rect(area).apply { inset(PADDING_PX / 2, PADDING_PX / 2) }
         val width = max(1, inner.width())
         val height = max(1, inner.height())
-        val color = pickTextColor(background, style.textColor)
+        val color = if (style.textColor == TextColorMode.CUSTOM) style.customColor else pickTextColor(background, style.textColor)
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            this.color = color
+            typeface = baseTypeface(style)
+            this.color = withOpacity(color, style.opacity)
         }
-        val size = fitTextSize(text, width, height, paint) * style.fontScale.coerceIn(0.5f, 1.5f)
+        val size = fitTextSize(text, width, height, paint, style) * style.fontScale.coerceIn(0.5f, 1.5f)
         paint.textSize = max(size, MIN_TEXT_PX)
-        val layout = buildLayout(text, paint, width)
+        if (style.shadowEnabled) {
+            val radius = max(1f, paint.textSize * style.shadowRadius)
+            paint.setShadowLayer(radius, radius / 2f, radius / 2f, withOpacity(style.shadowColor, style.opacity))
+        }
+        val layout = buildLayout(text, paint, width, style)
         val top = inner.top + max(0, (height - layout.height) / 2)
         canvas.save()
         canvas.clipRect(area)
         canvas.translate(inner.left.toFloat(), top.toFloat())
-        // Thin outline in the opposite colour keeps the text readable when the fill is imperfect.
-        val outline = Paint(paint).apply {
-            this.style = Paint.Style.STROKE
-            strokeWidth = max(1f, paint.textSize / 9f)
-            this.color = if (color == Color.BLACK) Color.WHITE else Color.BLACK
+        if (style.strokeEnabled) {
+            // Outline keeps the text readable when the erased bubble fill is imperfect.
+            val strokeColor = style.strokeColor ?: if (color == Color.BLACK) Color.WHITE else Color.BLACK
+            val stroke = TextPaint(paint).apply {
+                clearShadowLayer()
+                this.style = Paint.Style.STROKE
+                strokeJoin = Paint.Join.ROUND
+                strokeWidth = max(1f, paint.textSize * style.strokeWidth)
+                this.color = withOpacity(strokeColor, style.opacity)
+            }
+            buildLayout(text, stroke, width, style).draw(canvas)
         }
-        val strokePaint = TextPaint(outline)
-        buildLayout(text, strokePaint, width).draw(canvas)
-        buildLayout(text, paint, width).draw(canvas)
+        layout.draw(canvas)
         canvas.restore()
     }
 
-    private fun buildLayout(text: String, paint: TextPaint, width: Int): StaticLayout =
+    private fun buildLayout(text: String, paint: TextPaint, width: Int, style: RenderStyle): StaticLayout =
         StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setAlignment(
+                when (style.alignment) {
+                    TextAlign.CENTER -> Layout.Alignment.ALIGN_CENTER
+                    TextAlign.START -> Layout.Alignment.ALIGN_NORMAL
+                    TextAlign.END -> Layout.Alignment.ALIGN_OPPOSITE
+                },
+            )
             .setIncludePad(false)
-            .setLineSpacing(0f, 0.95f)
+            .setLineSpacing(paint.textSize * style.lineHeightExtra, style.lineSpacing)
             .build()
 
     /** Largest text size (px) for which [text] wrapped to [width] fits inside [height]. */
-    internal fun fitTextSize(text: String, width: Int, height: Int, template: TextPaint): Float {
+    internal fun fitTextSize(
+        text: String,
+        width: Int,
+        height: Int,
+        template: TextPaint,
+        style: RenderStyle = RenderStyle(),
+    ): Float {
         var low = MIN_TEXT_PX
         var high = max(MIN_TEXT_PX, min(height.toFloat(), width.toFloat()))
         val paint = TextPaint(template)
         repeat(12) {
             val mid = (low + high) / 2f
             paint.textSize = mid
-            val layout = buildLayout(text, paint, width)
+            val layout = buildLayout(text, paint, width, style)
             if (layout.height <= height) low = mid else high = mid
         }
         return low

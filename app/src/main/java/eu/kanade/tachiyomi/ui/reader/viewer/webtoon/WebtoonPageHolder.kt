@@ -16,6 +16,7 @@ import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.translate.PageTranslationService
+import eu.kanade.tachiyomi.ui.reader.translate.TextStylePreferences
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
@@ -90,6 +91,7 @@ class WebtoonPageHolder(
 
     // KMK -->
     private val translationPreferences: TranslationPreferences by injectLazy()
+    private val textStylePreferences: TextStylePreferences by injectLazy()
 
     /** Re-renders the page when page translation is switched on or off. */
     private var translationToggleJob: Job? = null
@@ -113,7 +115,7 @@ class WebtoonPageHolder(
         // KMK -->
         translationToggleJob?.cancel()
         translationToggleJob = scope.launch {
-            translationPreferences.enabled().changes().drop(1).collect {
+            translationPreferences.reloadSignal(textStylePreferences.changes()).drop(1).collect {
                 if (page.status == Page.State.Ready) setImage()
             }
         }

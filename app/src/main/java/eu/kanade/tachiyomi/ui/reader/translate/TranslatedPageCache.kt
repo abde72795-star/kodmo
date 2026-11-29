@@ -69,8 +69,7 @@ class TranslatedPageCache(
                 target,
                 providerSignature,
                 "r$renderVersion",
-                "fs${style.fontScale}",
-                style.textColor.id,
+                style.copy(fontPath = null).toString(),
             ).joinToString("\n"),
         )
 

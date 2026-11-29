@@ -3,8 +3,10 @@ package eu.kanade.tachiyomi.ui.reader.translate
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Rect
 import android.os.Build
-import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore
+import eu.kanade.tachiyomi.ui.reader.translate.font.FontStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,6 +14,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import okio.Buffer
 import okio.BufferedSource
@@ -20,6 +25,8 @@ import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.injectLazy
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Entry point of the page translation pipeline:
@@ -37,7 +44,37 @@ object PageTranslationService {
 
     private val application: Application by injectLazy()
     private val preferences: TranslationPreferences by injectLazy()
-    private val network: NetworkHelper by injectLazy()
+    private val textStyle: TextStylePreferences by injectLazy()
+    private val fonts: FontStore by injectLazy()
+    private val profiles: AiProfileStore by injectLazy()
+    private val translator: TextTranslator by injectLazy()
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /** Original and translated text of the page translated last, for the reader window. */
+    data class RecentPage(val items: List<Pair<String, String>>, val profileName: String, val usedVision: Boolean)
+
+    private val _recent = MutableStateFlow<RecentPage?>(null)
+    val recent: StateFlow<RecentPage?> = _recent
+
+    @Serializable
+    private class StoredBlock(
+        val left: Int,
+        val top: Int,
+        val right: Int,
+        val bottom: Int,
+        val original: String,
+        val translated: String,
+    )
+
+    /** Recognised text and its translation, kept apart from the drawn image so a new font needs no new request. */
+    private val blocksCache: TranslatedPageCache by lazy {
+        TranslatedPageCache(File(application.cacheDir, "translated_blocks"), maxBytes = { BLOCKS_CACHE_BYTES })
+    }
+
+    fun clearCaches() {
+        cache.clear()
+        blocksCache.clear()
+    }
 
     private val ocr = MlKitOcrEngine()
 
@@ -87,70 +124,124 @@ object PageTranslationService {
         }
     }
 
-    private fun currentTranslator(): TextTranslator {
-        val id = preferences.currentProvider()
-        val key = preferences.apiKey(id).get().trim()
-        return when (id) {
-            TranslationProviderId.OPENAI -> OpenAiCompatibleTranslator(
-                network.client,
-                preferences.baseUrl(id).get().trim(),
-                preferences.model(id).get().trim(),
-                key,
-            )
-            TranslationProviderId.GEMINI -> GeminiTranslator(
-                network.client,
-                preferences.baseUrl(id).get().trim(),
-                preferences.model(id).get().trim(),
-                key,
-            )
-            TranslationProviderId.DEEPL -> DeepLTranslator(network.client, key)
-        }
-    }
-
     private suspend fun run(bytes: ByteArray): ByteArray? {
         val source = preferences.sourceLanguage().get()
         val target = preferences.targetLanguage().get()
-        val style = RenderStyle(
-            fontScale = preferences.fontScale().get(),
-            textColor = TextColorMode.fromId(preferences.textColorMode().get()),
-        )
-        val translator = currentTranslator()
-        val key = TranslatedPageCache.key(
-            imageHash = TranslatedPageCache.sha256(bytes),
-            ocrId = ocr.id,
-            source = source,
-            target = target,
-            providerSignature = translator.signature,
-            renderVersion = PageRenderer.VERSION,
-            style = style,
-        )
-        cache.get(key)?.let {
+        val style = textStyle.renderStyle(target, fonts)
+        val signature = translator.signature()
+        val imageHash = TranslatedPageCache.sha256(bytes)
+        val pageKey = TranslatedPageCache.key(imageHash, ocr.id, source, target, signature, PageRenderer.VERSION, style)
+        cache.get(pageKey)?.let {
             _status.value = Status.Done(cached = true)
             return it
         }
+        // Same text, new font/colour: redraw from the stored translation without asking the provider again.
+        val blocksKey = TranslatedPageCache.sha256("$imageHash|${ocr.id}|$source|$target|$signature")
 
         return gate.withPermit {
+            // Another request for this page may have finished while this one waited for the gate.
+            cache.get(pageKey)?.let {
+                _status.value = Status.Done(cached = true)
+                return@withPermit it
+            }
             val bitmap = decode(bytes)
             try {
-                val blocks = recogniseTall(bitmap, source)
-                if (blocks.isEmpty()) {
-                    _status.value = Status.Failed("No text found in this page")
-                    return@withPermit null
+                val stored = blocksCache.get(blocksKey)?.let {
+                    runCatching { json.decodeFromString<List<StoredBlock>>(String(it, Charsets.UTF_8)) }.getOrNull()
                 }
-                val texts = blocks.map { if (isCjk(it.text)) it.text.replace("\n", "") else it.text.replace('\n', ' ') }
-                val translated = translator.translate(texts, source, target)
-                val rendered = PageRenderer.render(
-                    bitmap,
-                    blocks.mapIndexed { i, b -> TranslatedBlock(b.box, b.text, translated[i]) },
-                    style,
+                val translatedBlocks: List<TranslatedBlock>
+                var usedVision = false
+                var profileName = ""
+                if (stored != null) {
+                    translatedBlocks = stored.map { TranslatedBlock(Rect(it.left, it.top, it.right, it.bottom), it.original, it.translated) }
+                } else {
+                    val blocks = recogniseTall(bitmap, source)
+                    if (blocks.isEmpty()) {
+                        _status.value = Status.Failed("No text found in this page")
+                        return@withPermit null
+                    }
+                    val texts = blocks.map { if (isCjk(it.text)) it.text.replace("\n", "") else it.text.replace('\n', ' ') }
+                    val outcome = translateAll(bitmap, blocks, texts, source, target)
+                    usedVision = outcome.usedVision
+                    profileName = outcome.profileName
+                    translatedBlocks = blocks.mapIndexed { i, b -> TranslatedBlock(b.box, b.text, outcome.texts[i]) }
+                    val toStore = translatedBlocks.map {
+                        StoredBlock(it.box.left, it.box.top, it.box.right, it.box.bottom, it.original, it.translated)
+                    }
+                    blocksCache.put(blocksKey, json.encodeToString(toStore).toByteArray(Charsets.UTF_8))
+                }
+                _recent.value = RecentPage(
+                    translatedBlocks.map { it.original to it.translated },
+                    profileName.ifBlank { profiles.defaultProfile()?.name.orEmpty() },
+                    usedVision,
                 )
+                val rendered = PageRenderer.render(bitmap, translatedBlocks, style)
                 val out = encode(rendered)
-                cache.put(key, out)
+                cache.put(pageKey, out)
                 _status.value = Status.Done(cached = false)
                 out
             } finally {
                 bitmap.recycle()
             }
+        }
+    }
+
+    private class Outcome(val texts: List<String>, val usedVision: Boolean, val profileName: String)
+
+    /** Sends the texts in batches; with vision, each batch carries the part of the page it belongs to. */
+    private suspend fun translateAll(
+        bitmap: Bitmap,
+        blocks: List<TextBlock>,
+        texts: List<String>,
+        source: String,
+        target: String,
+    ): Outcome {
+        val wantsVision = preferences.visionEnabled().get() && profiles.defaultProfile()?.supportsVision == true
+        val result = arrayOfNulls<String>(texts.size)
+        var usedVision = false
+        var name = ""
+
+        // Groups of indexes sent together, with the vertical band of the page they live in (vision only).
+        val groups: List<Pair<List<Int>, IntRange?>> = if (wantsVision) {
+            val band = max(bitmap.width * 2, MIN_BAND_PX)
+            if (bitmap.height <= band * 13 / 10) {
+                listOf(texts.indices.toList() to (0 until bitmap.height))
+            } else {
+                blocks.indices.groupBy { blocks[it].box.centerY() / band }.toSortedMap().map { (i, idx) ->
+                    idx to (i * band until min(bitmap.height, (i + 1) * band))
+                }
+            }
+        } else {
+            texts.indices.chunked(MAX_BATCH).map { it to null }
+        }
+
+        for ((indexes, band) in groups) {
+            val jpeg = band?.let { jpegOf(bitmap, it.first, it.last + 1) }
+            val reply = translator.translate(TranslateRequest(indexes.map { texts[it] }, source, target, jpeg))
+            usedVision = usedVision || reply.usedVision
+            name = reply.profileName
+            indexes.forEachIndexed { n, i -> result[i] = reply.texts[n] }
+        }
+        return Outcome(result.map { it.orEmpty() }, usedVision, name)
+    }
+
+    /** A page band as JPEG, downscaled so the longest side stays within what vision models accept. */
+    private fun jpegOf(bitmap: Bitmap, top: Int, bottom: Int): ByteArray {
+        val band = Bitmap.createBitmap(bitmap, 0, top, bitmap.width, bottom - top)
+        val longest = max(band.width, band.height)
+        val scaled = if (longest > VISION_MAX_SIDE) {
+            val ratio = VISION_MAX_SIDE.toFloat() / longest
+            Bitmap.createScaledBitmap(band, max(1, (band.width * ratio).toInt()), max(1, (band.height * ratio).toInt()), true)
+        } else {
+            band
+        }
+        try {
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
+            return out.toByteArray()
+        } finally {
+            if (scaled !== band) scaled.recycle()
+            band.recycle()
         }
     }
 
@@ -215,6 +306,10 @@ object PageTranslationService {
     }
 
     private const val MAX_PIXELS = 40_000_000L
+    private const val BLOCKS_CACHE_BYTES = 32L * 1024 * 1024
+    private const val MAX_BATCH = 60
+    private const val MIN_BAND_PX = 1200
+    private const val VISION_MAX_SIDE = 1568
     private const val STRIP_HEIGHT = 2400
     private const val STRIP_OVERLAP = 240
 }

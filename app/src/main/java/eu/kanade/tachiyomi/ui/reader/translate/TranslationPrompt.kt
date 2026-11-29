@@ -1,0 +1,78 @@
+package eu.kanade.tachiyomi.ui.reader.translate
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+
+/** What the user asked for, as plain values (no Android classes) so the prompt is unit tested. */
+data class PromptOptions(
+    val source: String,
+    val target: String,
+    val template: StyleTemplate,
+    val customStyle: String,
+    val profileInstructions: String,
+    val dialogue: Boolean,
+    val narration: Boolean,
+    val sfx: Boolean,
+    val withImage: Boolean,
+)
+
+/** Prompt building and reply parsing shared by every provider. */
+object LlmPrompt {
+
+    fun system(options: PromptOptions): String = buildString {
+        val from = if (options.source == TranslationLanguages.AUTO) {
+            "the original language"
+        } else {
+            TranslationLanguages.nameOf(options.source)
+        }
+        val to = TranslationLanguages.nameOf(options.target)
+        append("You translate the text of one comic page from $from to $to. ")
+        append("The user message is a JSON array of strings in reading order: speech balloons, captions and sound effects. ")
+        append("Use the whole page as context for each item. Keep every translation short and natural for a speech balloon. ")
+        append("Do not add information that is not in the text and do not change who is speaking. ")
+        if (options.template != StyleTemplate.CUSTOM) {
+            append("Style: ${options.template.instruction} ")
+        }
+        options.customStyle.trim().takeIf { it.isNotEmpty() }?.let {
+            append("The reader's own style instructions (they take priority over the style above): $it ")
+        }
+        options.profileInstructions.trim().takeIf { it.isNotEmpty() }?.let { append("Extra instructions: $it ") }
+        val skipped = buildList {
+            if (!options.dialogue) add("dialogue")
+            if (!options.narration) add("narration or captions")
+            if (!options.sfx) add("sound effects")
+        }
+        if (skipped.isNotEmpty()) {
+            append("Do NOT translate ${skipped.joinToString(" or ")}: for such items return an empty string \"\". ")
+        }
+        if (options.withImage) {
+            append("An image of the page is attached; use it only as context (speaker, tone), the strings are what you translate. ")
+        }
+        append("Reply with ONLY a JSON array of strings with exactly the same number of items in the same order, ")
+        append("no commentary and no code fences.")
+    }
+
+    fun user(texts: List<String>): String = buildJsonArray { texts.forEach { add(JsonPrimitive(it)) } }.toString()
+
+    /** Extracts the JSON array of strings from an LLM reply, tolerating code fences and prose around it. */
+    fun parse(reply: String, expected: Int): List<String> {
+        val start = reply.indexOf('[')
+        val end = reply.lastIndexOf(']')
+        if (start < 0 || end <= start) throw PageTranslationException("The translation reply is not a list")
+        val element = try {
+            Json.parseToJsonElement(reply.substring(start, end + 1))
+        } catch (e: Exception) {
+            throw PageTranslationException("The translation reply is not valid JSON", e)
+        }
+        val items = (element as? JsonArray)?.map { it.jsonPrimitive.contentOrNull.orEmpty() }
+            ?: throw PageTranslationException("The translation reply is not a list")
+        if (items.size != expected) {
+            throw PageTranslationException("The provider returned ${items.size} items instead of $expected")
+        }
+        return items
+    }
+}

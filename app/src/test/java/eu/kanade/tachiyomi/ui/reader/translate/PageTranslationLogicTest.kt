@@ -1,5 +1,14 @@
 package eu.kanade.tachiyomi.ui.reader.translate
 
+import eu.kanade.tachiyomi.ui.reader.translate.ai.AiClient
+import eu.kanade.tachiyomi.ui.reader.translate.ai.AiException
+import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfile
+import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore
+import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProtocols
+import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProviderKind
+import eu.kanade.tachiyomi.ui.reader.translate.ai.ChatMessage
+import eu.kanade.tachiyomi.ui.reader.translate.ai.UsageTotals
+import eu.kanade.tachiyomi.ui.reader.translate.font.FontFormats
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -95,70 +104,135 @@ class PageTranslationLogicTest {
         cache.sizeBytes() shouldBe 0L
     }
 
-    @Test
-    fun `openai compatible translator sends key and returns parsed items`() = runBlocking {
-        var seen: Request? = null
-        var body = ""
-        val client = fakeClient { request ->
-            seen = request
-            val buffer = Buffer()
-            request.body!!.writeTo(buffer)
-            body = buffer.readUtf8()
-            """{"choices":[{"message":{"content":"[\"Hello\",\"Bye\"]"}}]}"""
-        }
-        val translator = OpenAiCompatibleTranslator(client, "https://example.test/v1/", "m1", "KEY")
-        val out = translator.translate(listOf("こんにちは", "さようなら"), "ja", "en")
+    private fun profile(kind: AiProviderKind) = AiProfile(id = "p", name = "test", kind = kind.id)
 
-        out shouldBe listOf("Hello", "Bye")
-        seen!!.url.toString() shouldBe "https://example.test/v1/chat/completions"
-        seen!!.header("Authorization") shouldBe "Bearer KEY"
-        val json = Json.parseToJsonElement(body).jsonObject
-        json["model"]!!.jsonPrimitive.content shouldBe "m1"
-        json["messages"]!!.jsonArray.size shouldBe 2
+    @Test
+    fun `openai compatible call sends bearer key and parses text and usage`() = runBlocking {
+        var seen: Request? = null
+        val client = AiClient(
+            fakeClient {
+                seen = it
+                """{"choices":[{"message":{"content":"[\"hola\"]"}}],"usage":{"prompt_tokens":10,"completion_tokens":5}}"""
+            },
+        )
+        val reply = client.chat(profile(AiProviderKind.OPENAI), "sk-test", ChatMessage("sys", "user"), false)
+        reply.text shouldBe "[\"hola\"]"
+        reply.inputTokens shouldBe 10L
+        reply.outputTokens shouldBe 5L
+        seen!!.header("Authorization") shouldBe "Bearer sk-test"
+        seen!!.url.toString() shouldBe "https://api.openai.com/v1/chat/completions"
     }
 
     @Test
-    fun `gemini translator uses header key and reads candidate text`() = runBlocking {
+    fun `gemini call uses header key and reads candidate text`() = runBlocking {
         var seen: Request? = null
-        val client = fakeClient { request ->
-            seen = request
-            """{"candidates":[{"content":{"parts":[{"text":"[\"Hi\"]"}]}}]}"""
-        }
-        val translator = GeminiTranslator(client, "https://g.test/v1beta", "gem", "GKEY")
-        translator.translate(listOf("やあ"), "auto", "en") shouldBe listOf("Hi")
-        seen!!.url.toString() shouldBe "https://g.test/v1beta/models/gem:generateContent"
-        seen!!.header("x-goog-api-key") shouldBe "GKEY"
+        val client = AiClient(
+            fakeClient {
+                seen = it
+                """{"candidates":[{"content":{"parts":[{"text":"hi"}]}}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":2}}"""
+            },
+        )
+        val reply = client.chat(profile(AiProviderKind.GEMINI), "g-key", ChatMessage("sys", "user"), false)
+        reply.text shouldBe "hi"
+        reply.inputTokens shouldBe 3L
+        seen!!.header("x-goog-api-key") shouldBe "g-key"
+        seen!!.url.toString().contains("generateContent") shouldBe true
     }
 
     @Test
-    fun `deepl translator picks endpoint by key and maps language codes`() = runBlocking {
-        DeepLTranslator.endpoint("abc:fx") shouldBe "https://api-free.deepl.com"
-        DeepLTranslator.endpoint("abc") shouldBe "https://api.deepl.com"
-        DeepLTranslator.targetCode("en") shouldBe "EN-US"
-        DeepLTranslator.targetCode("ar") shouldBe "AR"
-
+    fun `claude call uses x-api-key and version header`() = runBlocking {
         var seen: Request? = null
-        val client = fakeClient { request ->
-            seen = request
-            """{"translations":[{"text":"Hello"}]}"""
-        }
-        DeepLTranslator(client, "abc:fx").translate(listOf("Hallo"), "auto", "en") shouldBe listOf("Hello")
-        seen!!.header("Authorization") shouldBe "DeepL-Auth-Key abc:fx"
+        val client = AiClient(
+            fakeClient {
+                seen = it
+                """{"content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":4,"output_tokens":1}}"""
+            },
+        )
+        val reply = client.chat(profile(AiProviderKind.CLAUDE), "c-key", ChatMessage("sys", "user"), false)
+        reply.text shouldBe "ok"
+        reply.outputTokens shouldBe 1L
+        seen!!.header("x-api-key") shouldBe "c-key"
+        seen!!.header("anthropic-version") shouldBe "2023-06-01"
     }
 
     @Test
-    fun `providers report a clear error without a key or with a rejected key`() {
-        runBlocking {
-            val noKey = OpenAiCompatibleTranslator(fakeClient { "" }, "https://x.test", "m", "")
-            shouldThrow<PageTranslationException> { noKey.translate(listOf("a"), "ja", "en") }
+    fun `vision call embeds the page image only when vision is on`() {
+        val message = ChatMessage("sys", "user", byteArrayOf(1, 2, 3))
+        val with = AiProtocols.buildCall(profile(AiProviderKind.OPENAI), "k", message, true)
+        val without = AiProtocols.buildCall(profile(AiProviderKind.OPENAI), "k", message, false)
+        with.body.contains("data:image/jpeg;base64,") shouldBe true
+        without.body.contains("base64") shouldBe false
+        AiProtocols.buildCall(profile(AiProviderKind.GEMINI), "k", message, true).body.contains("inline_data") shouldBe true
+        AiProtocols.buildCall(profile(AiProviderKind.CLAUDE), "k", message, true).body.contains("\"base64\"") shouldBe true
+    }
 
-            val rejecting = OkHttpClient.Builder().addInterceptor(
-                Interceptor { chain -> respond(chain.request(), 401, "{}") },
-            ).build()
-            val bad = OpenAiCompatibleTranslator(rejecting, "https://x.test", "m", "K")
-            val error = shouldThrow<PageTranslationException> { bad.translate(listOf("a"), "ja", "en") }
-            error.message!!.contains("API key") shouldBe true
+    @Test
+    fun `wrong key is reported as an auth error and a missing key as a config error`() = runBlocking {
+        val rejecting = AiClient(
+            OkHttpClient.Builder()
+                .addInterceptor(Interceptor { chain -> respond(chain.request(), 401, """{"error":{"message":"bad key"}}""") })
+                .build(),
+        )
+        val auth = shouldThrow<AiException> {
+            rejecting.chat(profile(AiProviderKind.OPENAI), "wrong", ChatMessage("s", "u"), false)
         }
+        auth.type shouldBe AiException.Type.AUTH
+        val config = shouldThrow<AiException> {
+            rejecting.chat(profile(AiProviderKind.OPENAI), "", ChatMessage("s", "u"), false)
+        }
+        config.type shouldBe AiException.Type.CONFIG
+        Unit
+    }
+
+    @Test
+    fun `custom profile uses its own base url and model`() {
+        val custom = AiProfile(id = "c", name = "mine", kind = AiProviderKind.CUSTOM.id, baseUrl = "http://localhost:1234/v1/", model = "my-model")
+        val call = AiProtocols.buildCall(custom, "k", ChatMessage("s", "u"), false)
+        call.url shouldBe "http://localhost:1234/v1/chat/completions"
+        call.body.contains("my-model") shouldBe true
+    }
+
+    @Test
+    fun `cost is estimated only when prices are known`() {
+        val usage = UsageTotals(requests = 2, inputTokens = 1_000_000, outputTokens = 500_000)
+        AiProfileStore.estimateCost(profile(AiProviderKind.OPENAI), usage) shouldBe null
+        val priced = profile(AiProviderKind.OPENAI).copy(priceInPerMillion = 1.0, priceOutPerMillion = 2.0)
+        AiProfileStore.estimateCost(priced, usage) shouldBe 2.0
+    }
+
+    @Test
+    fun `system prompt carries style custom instructions and skipped categories`() {
+        val options = PromptOptions(
+            source = "ja",
+            target = "ar",
+            template = StyleTemplate.CUSTOM,
+            customStyle = "Use formal Arabic only",
+            profileInstructions = "Keep honorifics",
+            dialogue = true,
+            narration = false,
+            sfx = false,
+            withImage = true,
+        )
+        val prompt = LlmPrompt.system(options)
+        prompt.contains("Arabic") shouldBe true
+        prompt.contains("Use formal Arabic only") shouldBe true
+        prompt.contains("Keep honorifics") shouldBe true
+    }
+
+    @Test
+    fun `font format detection recognises each container and rejects junk`() {
+        FontFormats.detect(byteArrayOf(0, 1, 0, 0)) shouldBe FontFormats.Format.TTF
+        FontFormats.detect("OTTO".toByteArray()) shouldBe FontFormats.Format.OTF
+        FontFormats.detect("ttcf".toByteArray()) shouldBe FontFormats.Format.TTC
+        FontFormats.detect("wOFF".toByteArray()) shouldBe FontFormats.Format.WOFF
+        FontFormats.detect("wOF2".toByteArray()) shouldBe FontFormats.Format.WOFF2
+        FontFormats.detect("%PDF".toByteArray()) shouldBe FontFormats.Format.UNKNOWN
+        FontFormats.detect(byteArrayOf(1)) shouldBe FontFormats.Format.UNKNOWN
+    }
+
+    @Test
+    fun `truncated woff is rejected instead of crashing`() {
+        shouldThrow<FontFormats.InvalidFontException> { FontFormats.woffToSfnt("wOFF".toByteArray()) }
     }
 
     private fun fakeClient(reply: (Request) -> String): OkHttpClient = OkHttpClient.Builder()

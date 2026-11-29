@@ -9,9 +9,17 @@ import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.tachiyomi.core.security.PrivacyPreferences
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.reader.translate.TextStylePreferences
+import eu.kanade.tachiyomi.ui.reader.translate.TextTranslator
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
+import eu.kanade.tachiyomi.ui.reader.translate.ai.AiClient
+import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore
+import eu.kanade.tachiyomi.ui.reader.translate.ai.AndroidKeyVault
+import eu.kanade.tachiyomi.ui.reader.translate.ai.KeyVault
+import eu.kanade.tachiyomi.ui.reader.translate.font.FontStore
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.storage.AndroidStorageFolderProvider
@@ -58,6 +66,24 @@ class PreferenceModule(val app: Application) : InjektModule {
         }
         addSingletonFactory {
             TranslationPreferences(get())
+        }
+        addSingletonFactory {
+            TextStylePreferences(get())
+        }
+        addSingletonFactory {
+            FontStore(get<Application>(), get())
+        }
+        addSingletonFactory<KeyVault> {
+            AndroidKeyVault(get<Application>())
+        }
+        addSingletonFactory {
+            AiProfileStore(get(), get())
+        }
+        addSingletonFactory {
+            AiClient(get<NetworkHelper>().client)
+        }
+        addSingletonFactory {
+            TextTranslator(get(), get(), get())
         }
         // KMK <--
         addSingletonFactory {

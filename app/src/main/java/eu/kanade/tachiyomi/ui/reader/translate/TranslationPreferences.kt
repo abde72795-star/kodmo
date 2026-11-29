@@ -1,11 +1,16 @@
 package eu.kanade.tachiyomi.ui.reader.translate
 
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 
 /**
- * Preferences of the on-device page translation feature.
- * API keys use private keys so that they are not exported with backups.
+ * Settings of the page translation feature (what and how to translate).
+ * Provider profiles and API keys live in [eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore],
+ * fonts and text appearance in [TextStylePreferences].
  */
 class TranslationPreferences(
     private val preferenceStore: PreferenceStore,
@@ -17,53 +22,82 @@ class TranslationPreferences(
 
     fun targetLanguage() = preferenceStore.getString("pref_page_translation_target", "en")
 
-    fun provider() = preferenceStore.getString("pref_page_translation_provider", TranslationProviderId.OPENAI.id)
+    /** One of [StyleTemplate.id]. */
+    fun styleTemplate() = preferenceStore.getString("pref_page_translation_style", StyleTemplate.NATURAL.id)
 
-    fun apiKey(provider: TranslationProviderId) =
-        preferenceStore.getString(Preference.privateKey("page_translation_key_${provider.id}"), "")
+    /** Free text instructions written by the user, sent with every request. */
+    fun customStyle() = preferenceStore.getString("pref_page_translation_custom_style", "")
 
-    fun baseUrl(provider: TranslationProviderId) =
-        preferenceStore.getString("pref_page_translation_url_${provider.id}", provider.defaultBaseUrl)
+    fun translateDialogue() = preferenceStore.getBoolean("pref_page_translation_dialogue", true)
 
-    fun model(provider: TranslationProviderId) =
-        preferenceStore.getString("pref_page_translation_model_${provider.id}", provider.defaultModel)
+    fun translateNarration() = preferenceStore.getBoolean("pref_page_translation_narration", true)
 
-    /** 0.5 .. 1.5 multiplier applied to the fitted text size. */
-    fun fontScale() = preferenceStore.getFloat("pref_page_translation_font_scale", 1f)
+    fun translateSfx() = preferenceStore.getBoolean("pref_page_translation_sfx", true)
 
-    /** One of [TextColorMode]. */
-    fun textColorMode() = preferenceStore.getString("pref_page_translation_text_color", TextColorMode.AUTO.id)
+    /** Sends the page image to a vision capable model as context. Separate from plain text translation. */
+    fun visionEnabled() = preferenceStore.getBoolean("pref_page_translation_vision", false)
 
     fun cacheMaxMb() = preferenceStore.getInt("pref_page_translation_cache_mb", 256)
 
-    fun currentProvider(): TranslationProviderId = TranslationProviderId.fromId(provider().get())
+    /** Bumped by "translate again" so that cached results are skipped. */
+    fun epoch() = preferenceStore.getInt(Preference.appStateKey("page_translation_epoch"), 0)
+
+    // Floating window
+    fun popupEnabled() = preferenceStore.getBoolean("pref_page_translation_popup", true)
+
+    fun popupCollapsed() = preferenceStore.getBoolean(Preference.appStateKey("page_translation_popup_collapsed"), true)
+
+    /** Icon position as a fraction (0..1) of the reader width / height. */
+    fun popupIconX() = preferenceStore.getFloat(Preference.appStateKey("page_translation_popup_x"), 0.85f)
+
+    fun popupIconY() = preferenceStore.getFloat(Preference.appStateKey("page_translation_popup_y"), 0.75f)
+
+    fun requestRetranslate() {
+        val epoch = epoch()
+        epoch.set(epoch.get() + 1)
+    }
+
+    /** Emits whenever a setting that changes the translated page changes, so open pages can reload. */
+    @OptIn(FlowPreview::class)
+    fun reloadSignal(extra: Flow<Any>): Flow<List<Any>> = combine(
+        enabled().changes(),
+        sourceLanguage().changes(),
+        targetLanguage().changes(),
+        styleTemplate().changes(),
+        customStyle().changes(),
+        epoch().changes(),
+        extra,
+    ) { values -> values.toList() }.debounce(RELOAD_DEBOUNCE_MS)
+
+    private companion object {
+        const val RELOAD_DEBOUNCE_MS = 400L
+    }
+}
+
+enum class StyleTemplate(val id: String, val instruction: String) {
+    PROFESSIONAL("professional", "Use a polished, professional register and keep terminology consistent."),
+    NATURAL("natural", "Use natural, colloquial everyday speech, the way people really talk."),
+    LITERAL("literal", "Translate as literally as possible while staying grammatical; do not paraphrase."),
+    NOVEL("novel", "Use a literary, novel-like tone with fluid, descriptive narration."),
+    MANHWA("manhwa", "Use a comic (manhwa) style: short, punchy lines that fit speech balloons and keep the emotion."),
+    YOUTH("youth", "Use youthful, casual language and slang suited to young readers."),
+    CUSTOM("custom", ""),
+    ;
+
+    companion object {
+        fun fromId(id: String) = entries.firstOrNull { it.id == id } ?: NATURAL
+    }
 }
 
 enum class TextColorMode(val id: String) {
     AUTO("auto"),
     BLACK("black"),
     WHITE("white"),
+    CUSTOM("custom"),
     ;
 
     companion object {
         fun fromId(id: String) = entries.firstOrNull { it.id == id } ?: AUTO
-    }
-}
-
-enum class TranslationProviderId(
-    val id: String,
-    val label: String,
-    val defaultBaseUrl: String,
-    val defaultModel: String,
-    val needsModel: Boolean,
-) {
-    OPENAI("openai", "OpenAI-compatible", "https://api.openai.com/v1", "gpt-4o-mini", true),
-    GEMINI("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-2.0-flash", true),
-    DEEPL("deepl", "DeepL", "", "", false),
-    ;
-
-    companion object {
-        fun fromId(id: String) = entries.firstOrNull { it.id == id } ?: OPENAI
     }
 }
 

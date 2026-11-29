@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderBottomButton
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
@@ -17,16 +19,16 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.Companion.zoomWid
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.WebtoonScaleType
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.translate.PageTranslationService
-import eu.kanade.tachiyomi.ui.reader.translate.TextColorMode
+import eu.kanade.tachiyomi.ui.reader.translate.StyleTemplate
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationLanguages
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
-import eu.kanade.tachiyomi.ui.reader.translate.TranslationProviderId
+import eu.kanade.tachiyomi.ui.reader.translate.ui.AiModelScreen
+import eu.kanade.tachiyomi.ui.reader.translate.ui.FontManagerScreen
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerConfig
 import eu.kanade.tachiyomi.util.system.hasDisplayCutout
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
-import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.launch
 import tachiyomi.core.common.util.lang.withIOContext
@@ -697,8 +699,8 @@ object SettingsReaderScreen : SearchableSettings {
     private fun getPageTranslationGroup(): Preference.PreferenceGroup {
         val prefs = remember { Injekt.get<TranslationPreferences>() }
         val context = LocalContext.current
+        val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
-        val providerId = TranslationProviderId.fromId(prefs.provider().collectAsState().value)
         val enabled by prefs.enabled().collectAsState()
         val cacheBytes by produceState(0L, enabled) {
             value = withIOContext { PageTranslationService.cache.sizeBytes() }
@@ -706,16 +708,33 @@ object SettingsReaderScreen : SearchableSettings {
         val auto = stringResource(KMR.strings.pref_page_translation_auto)
         val languages = (listOf(TranslationLanguages.AUTO to auto) + TranslationLanguages.all).toMap().toImmutableMap()
         val targets = TranslationLanguages.all.toMap().toImmutableMap()
+        val templates = persistentMapOf(
+            StyleTemplate.PROFESSIONAL.id to stringResource(KMR.strings.page_translation_style_professional),
+            StyleTemplate.NATURAL.id to stringResource(KMR.strings.page_translation_style_natural),
+            StyleTemplate.LITERAL.id to stringResource(KMR.strings.page_translation_style_literal),
+            StyleTemplate.NOVEL.id to stringResource(KMR.strings.page_translation_style_novel),
+            StyleTemplate.MANHWA.id to stringResource(KMR.strings.page_translation_style_manhwa),
+            StyleTemplate.YOUTH.id to stringResource(KMR.strings.page_translation_style_youth),
+            StyleTemplate.CUSTOM.id to stringResource(KMR.strings.page_translation_style_custom),
+        )
+        val retranslating = stringResource(KMR.strings.page_translation_retranslating)
+        val cleared = stringResource(KMR.strings.page_translation_cache_cleared)
 
-        val items = mutableListOf<Preference.PreferenceItem<out Any, out Any>>(
+        val items = persistentListOf<Preference.PreferenceItem<out Any, out Any>>(
             Preference.PreferenceItem.SwitchPreference(
                 preference = prefs.enabled(),
                 title = stringResource(KMR.strings.pref_page_translation_enabled),
                 subtitle = stringResource(KMR.strings.pref_page_translation_enabled_summary),
             ),
-            Preference.PreferenceItem.InfoPreference(
-                title = stringResource(KMR.strings.pref_page_translation_ocr) + ": " +
-                    stringResource(KMR.strings.pref_page_translation_ocr_summary),
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(KMR.strings.pref_page_translation_ai_model),
+                subtitle = stringResource(KMR.strings.pref_page_translation_ai_model_summary),
+                onClick = { navigator.push(AiModelScreen()) },
+            ),
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(KMR.strings.pref_page_translation_fonts),
+                subtitle = stringResource(KMR.strings.pref_page_translation_fonts_summary),
+                onClick = { navigator.push(FontManagerScreen()) },
             ),
             Preference.PreferenceItem.ListPreference(
                 preference = prefs.sourceLanguage(),
@@ -728,74 +747,71 @@ object SettingsReaderScreen : SearchableSettings {
                 title = stringResource(KMR.strings.pref_page_translation_target),
             ),
             Preference.PreferenceItem.ListPreference(
-                preference = prefs.provider(),
-                entries = TranslationProviderId.entries.associate { it.id to it.label }.toImmutableMap(),
-                title = stringResource(KMR.strings.pref_page_translation_provider),
+                preference = prefs.styleTemplate(),
+                entries = templates,
+                title = stringResource(KMR.strings.pref_page_translation_style),
             ),
             Preference.PreferenceItem.EditTextPreference(
-                preference = prefs.apiKey(providerId),
-                title = stringResource(KMR.strings.pref_page_translation_api_key),
-                subtitle = stringResource(KMR.strings.pref_page_translation_api_key_summary),
+                preference = prefs.customStyle(),
+                title = stringResource(KMR.strings.pref_page_translation_custom_style),
             ),
-        )
-        if (providerId != TranslationProviderId.DEEPL) {
-            items += Preference.PreferenceItem.EditTextPreference(
-                preference = prefs.baseUrl(providerId),
-                title = stringResource(KMR.strings.pref_page_translation_base_url),
-            )
-            items += Preference.PreferenceItem.EditTextPreference(
-                preference = prefs.model(providerId),
-                title = stringResource(KMR.strings.pref_page_translation_model),
-            )
-        }
-        items += Preference.PreferenceItem.ListPreference(
-            preference = prefs.fontScale(),
-            entries = persistentMapOf(
-                0.8f to "80%",
-                0.9f to "90%",
-                1f to "100%",
-                1.1f to "110%",
-                1.25f to "125%",
+            Preference.PreferenceItem.SwitchPreference(
+                preference = prefs.translateDialogue(),
+                title = stringResource(KMR.strings.pref_page_translation_dialogue),
             ),
-            title = stringResource(KMR.strings.pref_page_translation_font_scale),
-        )
-        items += Preference.PreferenceItem.ListPreference(
-            preference = prefs.textColorMode(),
-            entries = persistentMapOf(
-                TextColorMode.AUTO.id to stringResource(KMR.strings.page_translation_color_auto),
-                TextColorMode.BLACK.id to stringResource(KMR.strings.page_translation_color_black),
-                TextColorMode.WHITE.id to stringResource(KMR.strings.page_translation_color_white),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = prefs.translateNarration(),
+                title = stringResource(KMR.strings.pref_page_translation_narration),
             ),
-            title = stringResource(KMR.strings.pref_page_translation_text_color),
-        )
-        items += Preference.PreferenceItem.ListPreference(
-            preference = prefs.cacheMaxMb(),
-            entries = persistentMapOf(
-                64 to "64 MB",
-                128 to "128 MB",
-                256 to "256 MB",
-                512 to "512 MB",
-                1024 to "1 GB",
+            Preference.PreferenceItem.SwitchPreference(
+                preference = prefs.translateSfx(),
+                title = stringResource(KMR.strings.pref_page_translation_sfx),
             ),
-            title = stringResource(KMR.strings.pref_page_translation_cache_size),
-        )
-        val cleared = stringResource(KMR.strings.page_translation_cache_cleared)
-        items += Preference.PreferenceItem.TextPreference(
-            title = stringResource(KMR.strings.pref_page_translation_clear_cache),
-            subtitle = stringResource(
-                KMR.strings.pref_page_translation_cache_used,
-                Formatter.formatFileSize(context, cacheBytes),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = prefs.visionEnabled(),
+                title = stringResource(KMR.strings.pref_page_translation_vision),
+                subtitle = stringResource(KMR.strings.pref_page_translation_vision_summary),
             ),
-            onClick = {
-                scope.launch {
-                    withIOContext { PageTranslationService.cache.clear() }
-                    context.toast(cleared)
-                }
-            },
+            Preference.PreferenceItem.SwitchPreference(
+                preference = prefs.popupEnabled(),
+                title = stringResource(KMR.strings.pref_page_translation_popup),
+            ),
+            Preference.PreferenceItem.ListPreference(
+                preference = prefs.cacheMaxMb(),
+                entries = persistentMapOf(
+                    64 to "64 MB",
+                    128 to "128 MB",
+                    256 to "256 MB",
+                    512 to "512 MB",
+                    1024 to "1 GB",
+                ),
+                title = stringResource(KMR.strings.pref_page_translation_cache_size),
+            ),
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(KMR.strings.pref_page_translation_retranslate),
+                subtitle = stringResource(KMR.strings.pref_page_translation_retranslate_summary),
+                onClick = {
+                    prefs.requestRetranslate()
+                    context.toast(retranslating)
+                },
+            ),
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(KMR.strings.pref_page_translation_clear_cache),
+                subtitle = stringResource(
+                    KMR.strings.pref_page_translation_cache_used,
+                    Formatter.formatFileSize(context, cacheBytes),
+                ),
+                onClick = {
+                    scope.launch {
+                        withIOContext { PageTranslationService.clearCaches() }
+                        context.toast(cleared)
+                    }
+                },
+            ),
         )
         return Preference.PreferenceGroup(
             title = stringResource(KMR.strings.pref_category_page_translation),
-            preferenceItems = items.toImmutableList(),
+            preferenceItems = items,
         )
     }
     // KMK <--
