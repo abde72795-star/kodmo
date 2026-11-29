@@ -18,9 +18,9 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.Companion.zoomWideImagesAllowedList
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.WebtoonScaleType
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.ui.reader.translate.OcrChoice
 import eu.kanade.tachiyomi.ui.reader.translate.PageTranslationService
 import eu.kanade.tachiyomi.ui.reader.translate.StyleTemplate
-import eu.kanade.tachiyomi.ui.reader.translate.OcrChoice
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationEngine
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationLanguages
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
