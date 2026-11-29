@@ -47,7 +47,7 @@ object AiProtocols {
                 body = openAiBody(model, message, image),
             )
             AiProtocol.GEMINI -> HttpCall(
-                url = "$base/models/$model:generateContent",
+                url = if (base.contains(":generateContent")) base else "$base/models/$model:generateContent",
                 headers = mapOf("x-goog-api-key" to apiKey),
                 body = geminiBody(message, image),
             )

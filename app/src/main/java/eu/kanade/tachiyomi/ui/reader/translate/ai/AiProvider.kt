@@ -22,8 +22,8 @@ enum class AiProviderKind(
         "Google Gemini",
         AiProtocol.GEMINI,
         "https://generativelanguage.googleapis.com/v1beta",
-        "gemini-2.0-flash",
-        "gemini-2.0-flash",
+        "gemini-3.8-flash",
+        "gemini-3.8-flash",
     ),
     CLAUDE(
         "claude",
@@ -88,7 +88,11 @@ data class AiProfile(
 
     val effectiveModel: String get() = model.ifBlank { providerKind.defaultModel }.trim()
 
-    val effectiveVisionModel: String get() = visionModel.ifBlank { providerKind.defaultVisionModel }.trim()
+    /** Blank follows the chosen model for providers that can read images, so a retired default is never used. */
+    val effectiveVisionModel: String
+        get() = visionModel.ifBlank {
+            if (providerKind.defaultVisionModel.isNotBlank()) effectiveModel else ""
+        }.trim()
 
     val supportsVision: Boolean get() = effectiveVisionModel.isNotBlank()
 }

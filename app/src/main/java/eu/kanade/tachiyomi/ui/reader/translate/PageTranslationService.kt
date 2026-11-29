@@ -155,7 +155,7 @@ object PageTranslationService {
                 if (stored != null) {
                     translatedBlocks = stored.map { TranslatedBlock(Rect(it.left, it.top, it.right, it.bottom), it.original, it.translated) }
                 } else {
-                    val blocks = recogniseTall(bitmap, source)
+                    val blocks = recogniseWithRetry(bitmap, source)
                     if (blocks.isEmpty()) {
                         _status.value = Status.Failed("No text found in this page")
                         return@withPermit null
@@ -266,6 +266,22 @@ object PageTranslationService {
             ?: throw PageTranslationException("Could not decode the image")
     }
 
+    /** Very large lettering can defeat the recogniser, so an empty result is retried on a smaller copy. */
+    private suspend fun recogniseWithRetry(bitmap: Bitmap, source: String): List<TextBlock> {
+        val first = recogniseTall(bitmap, source)
+        if (first.isNotEmpty() || bitmap.width < MIN_RETRY_WIDTH) return first
+        val factor = 2
+        val small = Bitmap.createScaledBitmap(bitmap, bitmap.width / factor, bitmap.height / factor, true)
+        return try {
+            recogniseTall(small, source).map { block ->
+                val b = block.box
+                TextBlock(Rect(b.left * factor, b.top * factor, b.right * factor, b.bottom * factor), block.text)
+            }
+        } finally {
+            small.recycle()
+        }
+    }
+
     /** OCR in vertical strips so very long webtoon pages stay within ML Kit and memory limits. */
     private suspend fun recogniseTall(bitmap: Bitmap, source: String): List<TextBlock> {
         if (bitmap.height <= STRIP_HEIGHT + STRIP_OVERLAP) return ocr.recognise(bitmap, source)
@@ -307,6 +323,7 @@ object PageTranslationService {
 
     private const val MAX_PIXELS = 40_000_000L
     private const val BLOCKS_CACHE_BYTES = 32L * 1024 * 1024
+    private const val MIN_RETRY_WIDTH = 600
     private const val MAX_BATCH = 60
     private const val MIN_BAND_PX = 1200
     private const val VISION_MAX_SIDE = 1568

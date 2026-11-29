@@ -140,6 +140,18 @@ class PageTranslationLogicTest {
     }
 
     @Test
+    fun `gemini accepts a pasted full endpoint and follows the model for vision`() {
+        val full = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+        val pasted = AiProfile(id = "g", name = "g", kind = AiProviderKind.GEMINI.id, baseUrl = full, model = "gemini-3.8-flash")
+        AiProtocols.buildCall(pasted, "k", ChatMessage("s", "u"), false).url shouldBe full
+        val plain = AiProfile(id = "g", name = "g", kind = AiProviderKind.GEMINI.id, model = "my-model")
+        plain.effectiveVisionModel shouldBe "my-model"
+        AiProtocols.buildCall(plain, "k", ChatMessage("s", "u"), false).url shouldBe
+            "https://generativelanguage.googleapis.com/v1beta/models/my-model:generateContent"
+        AiProfile(id = "d", name = "d", kind = AiProviderKind.DEEPSEEK.id).supportsVision shouldBe false
+    }
+
+    @Test
     fun `claude call uses x-api-key and version header`() = runBlocking {
         var seen: Request? = null
         val client = AiClient(

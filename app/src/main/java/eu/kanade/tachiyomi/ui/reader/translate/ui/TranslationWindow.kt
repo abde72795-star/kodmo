@@ -345,8 +345,8 @@ private fun Chooser(label: String, current: String, options: List<Pair<String, S
                 .clickable { open = true }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            Text("$label: ", color = Color(0xFFD1B3E0), fontSize = 13.sp)
-            Text(current, color = Color.White, fontSize = 13.sp)
+            // The marks keep "Label: value" in reading order when the window is right-to-left.
+            Text("\u202A$label: $current\u202C", color = Color.White, fontSize = 13.sp)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { (id, name) ->
