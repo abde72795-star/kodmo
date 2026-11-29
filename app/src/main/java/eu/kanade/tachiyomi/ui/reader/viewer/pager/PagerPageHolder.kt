@@ -205,59 +205,61 @@ class PagerPageHolder(
         val streamFn2 = extraPage?.stream
 
         try {
-            val (source, isAnimated, background) = withIOContext {
-                streamFn().buffered(16).use { source ->
+            val source = withIOContext {
+                streamFn().buffered(16).use { input ->
                     // SY -->
                     if (extraPage != null) {
-                        streamFn2?.invoke()
-                            ?.buffered(16)
+                        streamFn2?.invoke()?.buffered(16)
                     } else {
                         null
-                    }.use { source2 ->
-                        val itemSource = if (viewer.config.dualPageSplit) {
-                            process(item.first, Buffer().readFrom(source))
+                    }.use { input2 ->
+                        if (viewer.config.dualPageSplit) {
+                            process(item.first, Buffer().readFrom(input))
                         } else {
-                            mergePages(Buffer().readFrom(source), source2?.let { Buffer().readFrom(it) })
+                            mergePages(Buffer().readFrom(input), input2?.let { Buffer().readFrom(it) })
                         }
-                        // SY <--
-                        val isAnimated = ImageUtil.isAnimatedAndSupported(itemSource)
-                        // KMK -->
-                        val shownSource = if (!isAnimated && translationPreferences.enabled().get()) {
-                            PageTranslationService.translate(itemSource) ?: itemSource
-                        } else {
-                            itemSource
-                        }
-                        // KMK <--
-                        val background = if (!isAnimated && viewer.config.automaticBackground) {
-                            ImageUtil.chooseBackground(context, shownSource.peek())
-                        } else {
-                            null
-                        }
-                        Triple(shownSource, isAnimated, background)
                     }
                 }
             }
+            val isAnimated = withIOContext { ImageUtil.isAnimatedAndSupported(source) }
+            val config = Config(
+                zoomDuration = viewer.config.doubleTapAnimDuration,
+                minimumScaleType = viewer.config.imageScaleType,
+                cropBorders = viewer.config.imageCropBorders,
+                zoomStartPosition = viewer.config.imageZoomType,
+                landscapeZoom = viewer.config.landscapeZoom,
+                // KMK -->
+                disableZoomIn = viewer.config.disableZoomIn,
+                doubleTapZoom = viewer.config.doubleTapZoom,
+                landscapeZoomScaleType = viewer.config.landscapeZoomScaleType,
+                // KMK <--
+            )
+            val originalBackground = if (!isAnimated && viewer.config.automaticBackground) {
+                withIOContext { ImageUtil.chooseBackground(context, source.peek()) }
+            } else {
+                null
+            }
+            // Render the page immediately; translate it in the background so provider latency
+            // cannot block the reader from displaying the original image.
             withUIContext {
-                setImage(
-                    source,
-                    isAnimated,
-                    Config(
-                        zoomDuration = viewer.config.doubleTapAnimDuration,
-                        minimumScaleType = viewer.config.imageScaleType,
-                        cropBorders = viewer.config.imageCropBorders,
-                        zoomStartPosition = viewer.config.imageZoomType,
-                        landscapeZoom = viewer.config.landscapeZoom,
-                        // KMK -->
-                        disableZoomIn = viewer.config.disableZoomIn,
-                        doubleTapZoom = viewer.config.doubleTapZoom,
-                        landscapeZoomScaleType = viewer.config.landscapeZoomScaleType,
-                        // KMK <--
-                    ),
-                )
-                if (!isAnimated) {
-                    pageBackground = background
-                }
+                setImage(source, isAnimated, config)
+                if (!isAnimated) pageBackground = originalBackground
                 removeErrorLayout()
+            }
+            if (!isAnimated && translationPreferences.enabled().get()) {
+                val translated = withIOContext { PageTranslationService.translate(source) }
+                if (translated != null) {
+                    val translatedBackground = if (viewer.config.automaticBackground) {
+                        withIOContext { ImageUtil.chooseBackground(context, translated.peek()) }
+                    } else {
+                        null
+                    }
+                    withUIContext {
+                        setImage(translated, false, config)
+                        pageBackground = translatedBackground
+                        removeErrorLayout()
+                    }
+                }
             }
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e)
