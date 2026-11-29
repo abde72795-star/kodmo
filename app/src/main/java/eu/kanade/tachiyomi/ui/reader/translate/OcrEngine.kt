@@ -111,7 +111,6 @@ private suspend fun Task<Text>.await(): Text = suspendCancellableCoroutine { con
     addOnCanceledListener { cont.cancel() }
 }
 
-
 /** PaddleOCR PP-OCRv6 Tiny running locally through ONNX Runtime. */
 class PaddleOcrEngine(context: Context) : OcrEngine {
     private val appContext = context.applicationContext
