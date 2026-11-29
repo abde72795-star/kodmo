@@ -184,6 +184,7 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
     val source by prefs.sourceLanguage().collectAsState()
     val target by prefs.targetLanguage().collectAsState()
     val engine by prefs.engine().collectAsState()
+    val ocrEngine by prefs.ocrEngine().collectAsState()
     val defaultFont by style.defaultFontId().collectAsState()
     val profiles by store.profilesFlow().collectAsState(store.profiles())
     val defaultId by store.defaultIdFlow().collectAsState("")
@@ -254,7 +255,7 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
             )
             Chooser(
                 label = stringResource(KMR.strings.translate_ocr_engine),
-                current = ocrNames.firstOrNull { it.first == prefs.ocrEngine().get() }?.second
+                current = ocrNames.firstOrNull { it.first == ocrEngine }?.second
                     ?: ocrNames.first().second,
                 options = ocrNames,
                 onPick = { prefs.ocrEngine().set(it) },
