@@ -222,6 +222,7 @@ class PagerPageHolder(
                 }
             }
             val isAnimated = withIOContext { ImageUtil.isAnimatedAndSupported(source) }
+            val sourceBytes = withIOContext { source.peek().readByteArray() }
             val config = Config(
                 zoomDuration = viewer.config.doubleTapAnimDuration,
                 minimumScaleType = viewer.config.imageScaleType,
@@ -247,7 +248,7 @@ class PagerPageHolder(
                 removeErrorLayout()
             }
             if (!isAnimated && translationPreferences.enabled().get()) {
-                val translated = withIOContext { PageTranslationService.translate(source) }
+                val translated = PageTranslationService.translateBytes(sourceBytes)?.let { Buffer().write(it) }
                 if (translated != null) {
                     val translatedBackground = if (viewer.config.automaticBackground) {
                         withIOContext { ImageUtil.chooseBackground(context, translated.peek()) }
