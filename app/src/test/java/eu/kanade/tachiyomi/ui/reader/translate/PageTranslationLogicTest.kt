@@ -53,10 +53,20 @@ class PageTranslationLogicTest {
     }
 
     @Test
-    fun `llm user message is a json array that preserves quotes and newlines`() {
+    fun `llm user message is an indexed json array that preserves quotes and newlines`() {
         val texts = listOf("He said \"hi\"", "line1\nline2")
-        val parsed = Json.parseToJsonElement(LlmPrompt.user(texts)).jsonArray.map { it.jsonPrimitive.content }
+        val parsed = Json.parseToJsonElement(LlmPrompt.user(texts)).jsonArray.map {
+            it.jsonObject["t"]!!.jsonPrimitive.content
+        }
         parsed shouldBe texts
+    }
+
+    @Test
+    fun `llm indexed reply parser restores reading order and rejects duplicate indexes`() {
+        LlmPrompt.parse("""[{"i":1,"t":"second"},{"i":0,"t":"first"}]""", 2) shouldBe listOf("first", "second")
+        shouldThrow<PageTranslationException> {
+            LlmPrompt.parse("""[{"i":0,"t":"first"},{"i":0,"t":"duplicate"}]""", 2)
+        }
     }
 
     @Test
