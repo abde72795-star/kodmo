@@ -178,12 +178,14 @@ class PageTranslationLogicTest {
     fun `google sends a group in one request and restores each OCR segment`() = runBlocking {
         var requests = 0
         val client = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                requests++
-                val payload = chain.request().url.queryParameter("q")!!
-                val encoded = JsonPrimitive(payload).toString()
-                respond(chain.request(), 200, "[[[$encoded,$encoded]],null,\"en\"]")
-            })
+            .addInterceptor(
+                Interceptor { chain ->
+                    requests++
+                    val payload = chain.request().url.queryParameter("q")!!
+                    val encoded = JsonPrimitive(payload).toString()
+                    respond(chain.request(), 200, "[[[$encoded,$encoded]],null,\"en\"]")
+                },
+            )
             .build()
 
         GoogleWebTranslator(client).translate(listOf("first line", "second line"), "ja", "en") shouldBe
@@ -195,12 +197,14 @@ class PageTranslationLogicTest {
     fun `mymemory sends a short group in one request and restores each OCR segment`() = runBlocking {
         var requests = 0
         val client = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                requests++
-                val payload = chain.request().url.queryParameter("q")!!
-                val encoded = JsonPrimitive(payload).toString()
-                respond(chain.request(), 200, """{"responseStatus":200,"responseData":{"translatedText":$encoded}}""")
-            })
+            .addInterceptor(
+                Interceptor { chain ->
+                    requests++
+                    val payload = chain.request().url.queryParameter("q")!!
+                    val encoded = JsonPrimitive(payload).toString()
+                    respond(chain.request(), 200, """{"responseStatus":200,"responseData":{"translatedText":$encoded}}""")
+                },
+            )
             .build()
 
         GoogleWebTranslator(client).translateMyMemory(listOf("first line", "second line"), "ja", "en") shouldBe
@@ -213,12 +217,14 @@ class PageTranslationLogicTest {
         var requests = 0
         var sentBody = ""
         val client = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                requests++
-                sentBody = Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
-                val encoded = JsonPrimitive("first line\nZXQKOMIKKU0QXZ\nsecond line\nZXQKOMIKKU1QXZ").toString()
-                respond(chain.request(), 200, """[{"text":$encoded,"from":"ja","to":"en"}]""")
-            })
+            .addInterceptor(
+                Interceptor { chain ->
+                    requests++
+                    sentBody = Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
+                    val encoded = JsonPrimitive("first line\nZXQKOMIKKU0QXZ\nsecond line\nZXQKOMIKKU1QXZ").toString()
+                    respond(chain.request(), 200, """[{"text":$encoded,"from":"ja","to":"en"}]""")
+                },
+            )
             .build()
 
         GoogleWebTranslator(client).translateYandex(listOf("first line", "second line"), "ja", "en") shouldBe
@@ -233,13 +239,15 @@ class PageTranslationLogicTest {
         var requests = 0
         var sentBody = ""
         val client = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                requests++
-                sentBody = Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
-                val payload = "first line\nZXQKOMIKKU0QXZ\nsecond line\nZXQKOMIKKU1QXZ"
-                val encoded = JsonPrimitive(payload).toString()
-                respond(chain.request(), 200, """{"success":true,"error":false,"translation":$encoded}""")
-            })
+            .addInterceptor(
+                Interceptor { chain ->
+                    requests++
+                    sentBody = Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
+                    val payload = "first line\nZXQKOMIKKU0QXZ\nsecond line\nZXQKOMIKKU1QXZ"
+                    val encoded = JsonPrimitive(payload).toString()
+                    respond(chain.request(), 200, """{"success":true,"error":false,"translation":$encoded}""")
+                },
+            )
             .build()
 
         GoogleWebTranslator(client).translateReverso(listOf("first line", "second line"), "en", "fr") shouldBe
@@ -255,24 +263,26 @@ class PageTranslationLogicTest {
         var postedCookie = ""
         var postedBody = ""
         val client = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                val request = chain.request()
-                if (request.method == "GET") {
-                    getCount++
-                    respond(
-                        request,
-                        200,
-                        """<script>var IG:"ig-test"; params_AbusePreventionHelper = [1234567890123,"token-test",3600000];</script><div data-iid="translator.5028"></div>""",
-                    ).newBuilder().header("Set-Cookie", "MUID=muid-test; Path=/;").build()
-                } else {
-                    postCount++
-                    postedCookie = request.header("Cookie").orEmpty()
-                    postedBody = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
-                    val payload = "first line\nZXQKOMIKKU0QXZ\nsecond line\nZXQKOMIKKU1QXZ"
-                    val encoded = JsonPrimitive(payload).toString()
-                    respond(request, 200, """[{"translations":[{"text":$encoded}],"detectedLanguage":{"language":"ja"}}]""")
-                }
-            })
+            .addInterceptor(
+                Interceptor { chain ->
+                    val request = chain.request()
+                    if (request.method == "GET") {
+                        getCount++
+                        respond(
+                            request,
+                            200,
+                            """<script>var IG:"ig-test"; params_AbusePreventionHelper = [1234567890123,"token-test",3600000];</script><div data-iid="translator.5028"></div>""",
+                        ).newBuilder().header("Set-Cookie", "MUID=muid-test; Path=/;").build()
+                    } else {
+                        postCount++
+                        postedCookie = request.header("Cookie").orEmpty()
+                        postedBody = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+                        val payload = "first line\nZXQKOMIKKU0QXZ\nsecond line\nZXQKOMIKKU1QXZ"
+                        val encoded = JsonPrimitive(payload).toString()
+                        respond(request, 200, """[{"translations":[{"text":$encoded}],"detectedLanguage":{"language":"ja"}}]""")
+                    }
+                },
+            )
             .build()
 
         BingWebTranslator(client).translate(listOf("first line", "second line"), "ja", "en") shouldBe
@@ -292,24 +302,26 @@ class PageTranslationLogicTest {
         var cookie = ""
         var form = ""
         val client = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                val request = chain.request()
-                if (request.method == "GET") {
-                    pageRequests++
-                    respond(
-                        request,
-                        200,
-                        """<script>IG:"ig-test"; params_AbusePreventionHelper = [1234567890123,"token-test",3600000];</script><div data-iid="translator.5028"></div>""",
-                    ).newBuilder().header("Set-Cookie", "MUID=muid-test; Path=/;").build()
-                } else {
-                    translationRequests++
-                    cookie = request.header("Cookie").orEmpty()
-                    form = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
-                    val payload = "first line\nZXQKOMIKKU0QXZ\nsecond line\nZXQKOMIKKU1QXZ"
-                    val encoded = JsonPrimitive(payload).toString()
-                    respond(request, 200, """[{"translations":[{"text":$encoded}],"detectedLanguage":{"language":"ja"}}]""")
-                }
-            })
+            .addInterceptor(
+                Interceptor { chain ->
+                    val request = chain.request()
+                    if (request.method == "GET") {
+                        pageRequests++
+                        respond(
+                            request,
+                            200,
+                            """<script>IG:"ig-test"; params_AbusePreventionHelper = [1234567890123,"token-test",3600000];</script><div data-iid="translator.5028"></div>""",
+                        ).newBuilder().header("Set-Cookie", "MUID=muid-test; Path=/;").build()
+                    } else {
+                        translationRequests++
+                        cookie = request.header("Cookie").orEmpty()
+                        form = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+                        val payload = "first line\nZXQKOMIKKU0QXZ\nsecond line\nZXQKOMIKKU1QXZ"
+                        val encoded = JsonPrimitive(payload).toString()
+                        respond(request, 200, """[{"translations":[{"text":$encoded}],"detectedLanguage":{"language":"ja"}}]""")
+                    }
+                },
+            )
             .build()
 
         BingWebTranslator(client).translate(listOf("first line", "second line"), "ja", "en") shouldBe
@@ -328,16 +340,18 @@ class PageTranslationLogicTest {
         var body = ""
         var authorization = ""
         val client = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                requests++
-                authorization = chain.request().header("Authorization").orEmpty()
-                body = Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
-                val texts = Json.parseToJsonElement(body).jsonObject["text"]!!.jsonArray
-                texts.size shouldBe 1
-                val payload = texts.single().jsonPrimitive.content
-                val encoded = JsonPrimitive(payload).toString()
-                respond(chain.request(), 200, """{"translations":[{"text":$encoded}]}""")
-            })
+            .addInterceptor(
+                Interceptor { chain ->
+                    requests++
+                    authorization = chain.request().header("Authorization").orEmpty()
+                    body = Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
+                    val texts = Json.parseToJsonElement(body).jsonObject["text"]!!.jsonArray
+                    texts.size shouldBe 1
+                    val payload = texts.single().jsonPrimitive.content
+                    val encoded = JsonPrimitive(payload).toString()
+                    respond(chain.request(), 200, """{"translations":[{"text":$encoded}]}""")
+                },
+            )
             .build()
 
         GoogleWebTranslator(client).translateDeepL(listOf("first line", "second line"), "ja", "ar") shouldBe

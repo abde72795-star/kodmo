@@ -11,20 +11,20 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.MediaType.Companion.toMediaType
 import java.io.IOException
 
 /**
@@ -61,8 +61,11 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
                 async {
                     val groupTexts = indexes.map { texts[it] }
                     val translated = limiter.withPermit {
-                        if (groupTexts.all { it.isBlank() }) groupTexts
-                        else translateMyMemoryGroup(groupTexts, source, target)
+                        if (groupTexts.all { it.isBlank() }) {
+                            groupTexts
+                        } else {
+                            translateMyMemoryGroup(groupTexts, source, target)
+                        }
                     }
                     indexes.forEachIndexed { i, originalIndex -> result[originalIndex] = translated[i] }
                 }
@@ -202,9 +205,13 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
                 val payload = values.indices.joinToString("\n") { "${values[it]}\n${markers[it]}" }
                 val grouped = translatePayload(payload)
                 val mapped = splitMarkedReply(grouped, markers)
-                if (mapped != null) mapped else {
+                if (mapped != null) {
+                    mapped
+                } else {
                     values.map { value ->
-                        if (value.isBlank()) value else {
+                        if (value.isBlank()) {
+                            value
+                        } else {
                             delay(pauseMs)
                             translatePayload(value)
                         }
@@ -265,7 +272,7 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
     private suspend fun translateReversoOne(text: String, source: String, target: String): String {
         val body = buildJsonObject {
             put("source", text)
-            put("direction", "${source}-${target}")
+            put("direction", "$source-$target")
             put("deviceId", "0")
             put("uiLang", "en")
             put("origin", "chromeextension")
