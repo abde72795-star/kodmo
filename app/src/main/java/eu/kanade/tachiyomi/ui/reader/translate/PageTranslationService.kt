@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore
 import eu.kanade.tachiyomi.ui.reader.translate.font.FontStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,6 +39,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 import kotlin.math.min
 
@@ -118,6 +120,54 @@ object PageTranslationService {
 
     private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefetching = ConcurrentHashMap.newKeySet<String>()
+    private val visibleWaiters = AtomicInteger()
+    private data class DownloadPrefetchRequest(val file: File, val key: String)
+    private val downloadPrefetchQueue = Channel<DownloadPrefetchRequest>(Channel.UNLIMITED)
+    private val downloadPrefetchSeen = ConcurrentHashMap.newKeySet<String>()
+
+    private val downloadPrefetchWorker = prefetchScope.launch {
+        for (request in downloadPrefetchQueue) {
+            try {
+                if (!preferences.enabled().get() || !preferences.pretranslateDownloads().get() || !request.file.isFile) {
+                    downloadPrefetchSeen.remove(request.key)
+                    continue
+                }
+                val bytes = withIOContext { request.file.readBytes() }
+                if (bytes.isEmpty() || translateBytes(bytes, publishStatus = false) == null) {
+                    downloadPrefetchSeen.remove(request.key)
+                }
+                val pause = when (preferences.translationSpeed().get().coerceIn(0, 2)) {
+                    0 -> 0L
+                    1 -> 180L
+                    else -> 500L
+                }
+                if (pause > 0L) delay(pause)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                downloadPrefetchSeen.remove(request.key)
+                logcat(LogPriority.WARN, e) { "Could not pretranslate downloaded chapter page" }
+            }
+        }
+    }
+
+    /** Queue a downloaded file without loading the whole chapter into memory. */
+    fun prefetchDownloaded(file: File) {
+        if (!preferences.enabled().get() || !preferences.pretranslateDownloads().get() || !file.isFile) return
+        val key = listOf(
+            file.absolutePath,
+            file.length(),
+            file.lastModified(),
+            preferences.sourceLanguage().get(),
+            preferences.targetLanguage().get(),
+            translator.signature(),
+            preferences.epoch().get(),
+        ).joinToString("|")
+        if (!downloadPrefetchSeen.add(key)) return
+        if (downloadPrefetchQueue.trySend(DownloadPrefetchRequest(file, key)).isFailure) {
+            downloadPrefetchSeen.remove(key)
+        }
+    }
 
     /**
      * Translate already-downloaded pages before the reader reaches them.
@@ -174,6 +224,7 @@ object PageTranslationService {
 
     private suspend fun translateBytes(bytes: ByteArray, publishStatus: Boolean): ByteArray? {
         if (publishStatus) {
+            visibleWaiters.incrementAndGet()
             running.update { it + 1 }
             _status.value = Status.Working(running.value)
         }
@@ -191,6 +242,7 @@ object PageTranslationService {
             return null
         } finally {
             if (publishStatus) {
+                visibleWaiters.decrementAndGet()
                 val left = running.updateAndGet { it - 1 }
                 if (left == 0 && _status.value is Status.Working) _status.value = Status.Idle
             }
@@ -211,6 +263,9 @@ object PageTranslationService {
         // Same text, new font/colour: redraw from the stored translation without asking the provider again.
         val blocksKey = TranslatedPageCache.sha256("$imageHash|${ocr.id}|$source|$target|$signature")
 
+        if (!publishStatus) {
+            while (visibleWaiters.get() > 0) delay(50)
+        }
         return gate.withPermit {
             // Another request for this page may have finished while this one waited for the gate.
             cache.get(pageKey)?.let {
