@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.os.Build
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore
 import eu.kanade.tachiyomi.ui.reader.translate.font.FontStore
 import kotlinx.coroutines.CancellationException
@@ -30,6 +31,8 @@ import okio.Buffer
 import okio.BufferedSource
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -89,9 +92,9 @@ object PageTranslationService {
         blocksCache.clear()
     }
 
-    private val paddleOcr by lazy { PaddleOcrEngine(application) }
+    private val paddleOcr by lazy { PaddleOcrEngine(application, Injekt.get<NetworkHelper>().client, File(application.filesDir, "paddle_ocr"), mlKitOcr) }
     private val mlKitOcr by lazy { MlKitOcrEngine() }
-    private val automaticOcr by lazy { FallbackOcrEngine(paddleOcr, mlKitOcr) }
+    private val automaticOcr: OcrEngine get() = paddleOcr
 
     /** Read the preference for each page so changing OCR takes effect without restarting the reader. */
     private val ocr: OcrEngine
