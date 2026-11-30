@@ -118,6 +118,7 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
     val dialogue by prefs.translateDialogue().collectAsState()
     val narration by prefs.translateNarration().collectAsState()
     val sfx by prefs.translateSfx().collectAsState()
+    val pretranslateDownloads by prefs.pretranslateDownloads().collectAsState()
     val defaultFont by style.defaultFontId().collectAsState()
     val profiles by store.profilesFlow().collectAsState(store.profiles())
     val defaultId by store.defaultIdFlow().collectAsState("")
@@ -260,6 +261,9 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
             SettingSwitch("Translate dialogue", dialogue) { prefs.translateDialogue().set(it) }
             SettingSwitch("Translate narration", narration) { prefs.translateNarration().set(it) }
             SettingSwitch("Translate sound effects", sfx) { prefs.translateSfx().set(it) }
+            SettingSwitch("Pretranslate downloaded chapters in background", pretranslateDownloads) {
+                prefs.pretranslateDownloads().set(it)
+            }
             val statusText = when {
                 !online && active == null -> stringResource(KMR.strings.translate_window_no_provider)
                 !online && active != null && !store.hasKey(active.id) -> stringResource(KMR.strings.ai_model_no_key)
