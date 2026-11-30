@@ -242,8 +242,11 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
                 !online && active == null -> stringResource(KMR.strings.translate_window_no_provider)
                 !online && active != null && !store.hasKey(active.id) -> stringResource(KMR.strings.ai_model_no_key)
                 else -> when (val s = status) {
-                    is PageTranslationService.Status.Working ->
-                        stringResource(KMR.strings.translate_window_status_working)
+                    is PageTranslationService.Status.Working -> when (s.stage) {
+                        PageTranslationService.Status.Stage.OCR -> "Recognizing text (OCR)…"
+                        PageTranslationService.Status.Stage.TRANSLATING -> "Translating grouped text…"
+                        PageTranslationService.Status.Stage.RENDERING -> "Rendering translated page…"
+                    }
                     is PageTranslationService.Status.Done -> stringResource(KMR.strings.translate_window_status_done)
                     is PageTranslationService.Status.Failed ->
                         stringResource(KMR.strings.translate_window_status_failed, s.message)
