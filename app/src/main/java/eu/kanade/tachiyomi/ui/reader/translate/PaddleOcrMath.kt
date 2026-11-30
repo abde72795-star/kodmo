@@ -134,8 +134,30 @@ object PaddleOcrMath {
                 if (x > maxX) maxX = x
                 if (y < minY) minY = y
                 if (y > maxY) maxY = y
-                for (q in intArrayOf(if (x > 0) p - 1 else -1, if (x < w - 1) p + 1 else -1, if (y > 0) p - w else -1, if (y < h - 1) p + w else -1)) {
-                    if (q >= 0 && !seen[q] && prob[q] > threshold) {
+                if (x > 0) {
+                    val q = p - 1
+                    if (!seen[q] && prob[q] > threshold) {
+                        seen[q] = true
+                        stack[sp++] = q
+                    }
+                }
+                if (x < w - 1) {
+                    val q = p + 1
+                    if (!seen[q] && prob[q] > threshold) {
+                        seen[q] = true
+                        stack[sp++] = q
+                    }
+                }
+                if (y > 0) {
+                    val q = p - w
+                    if (!seen[q] && prob[q] > threshold) {
+                        seen[q] = true
+                        stack[sp++] = q
+                    }
+                }
+                if (y < h - 1) {
+                    val q = p + w
+                    if (!seen[q] && prob[q] > threshold) {
                         seen[q] = true
                         stack[sp++] = q
                     }
