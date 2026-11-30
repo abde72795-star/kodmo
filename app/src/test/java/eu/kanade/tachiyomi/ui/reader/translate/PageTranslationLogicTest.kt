@@ -219,6 +219,12 @@ class PageTranslationLogicTest {
     }
 
     @Test
+    fun `openrouter defaults to a free multimodal model for text and vision`() {
+        val openRouter = profile(AiProviderKind.OPENROUTER)
+        openRouter.effectiveModel shouldBe "google/gemma-4-31b-it:free"
+        openRouter.effectiveVisionModel shouldBe "google/gemma-4-31b-it:free"
+    }
+    @Test
     fun `provider errors distinguish key billing permission and model failures`() {
         val invalidKey = AiProtocols.errorFor(401, """{"error":{"message":"Key is disabled"}}""", null)
         invalidKey.type shouldBe AiException.Type.AUTH

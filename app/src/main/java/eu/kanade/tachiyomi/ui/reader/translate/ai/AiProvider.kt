@@ -38,8 +38,8 @@ enum class AiProviderKind(
         "OpenRouter",
         AiProtocol.OPENAI,
         "https://openrouter.ai/api/v1",
-        "openai/gpt-4o-mini",
-        "openai/gpt-4o-mini",
+        "google/gemma-4-31b-it:free",
+        "google/gemma-4-31b-it:free",
     ),
     GROQ(
         "groq",
