@@ -134,7 +134,7 @@ object PageTranslationService {
     }
 
     fun prefetch(stream: InputStream) {
-        if (!preferences.enabled().get()) {
+        if (!preferences.enabled().get() || prefetching.size >= MAX_PREFETCH_PAGES) {
             stream.close()
             return
         }
@@ -236,7 +236,7 @@ object PageTranslationService {
                     }
                     val texts = blocks.map { if (isCjk(it.text)) it.text.replace("\n", "") else it.text.replace('\n', ' ') }
                     if (publishStatus) _status.value = Status.Working(running.value, Status.Stage.TRANSLATING)
-                    val outcome = translateAll(bitmap, blocks, texts, source, target, publishStatus)
+                    val outcome = translateAll(bitmap, blocks, texts, source, target)
                     usedVision = outcome.usedVision
                     profileName = outcome.profileName
                     translatedBlocks = blocks.mapIndexed { i, b ->
@@ -275,7 +275,6 @@ object PageTranslationService {
         texts: List<String>,
         source: String,
         target: String,
-        publishStatus: Boolean,
     ): Outcome {
         val wantsVision = preferences.visionEnabled().get() && profiles.defaultProfile()?.supportsVision == true
         // Groups of indexes sent together, with the vertical band of the page they live in (vision only).
