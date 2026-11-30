@@ -506,7 +506,7 @@ class Downloader(
                     }
                     .sortedBy { it.name.orEmpty() }
                 pageFiles.forEach { downloaded ->
-                    runCatching { PageTranslationService.prefetch(downloaded.openInputStream()) }
+                    runCatching { PageTranslationService.prefetchDownloaded(downloaded) }
                         .onFailure { error ->
                             logcat(LogPriority.WARN, error) { "Failed to pretranslate downloaded chapter page" }
                         }
