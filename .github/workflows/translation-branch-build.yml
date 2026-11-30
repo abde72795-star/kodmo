@@ -24,7 +24,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
-          submodules: recursive
+          submodules: false
+
+      - name: Checkout PaddleOCR source
+        run: git submodule update --init --depth 1 --recursive third_party/PaddleOCR
 
       - name: Set up JDK
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
