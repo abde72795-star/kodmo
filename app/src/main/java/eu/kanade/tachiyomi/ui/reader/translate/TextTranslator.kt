@@ -54,7 +54,13 @@ class TextTranslator(
 
     suspend fun translate(request: TranslateRequest): TranslateResult {
         if (online()) {
-            val engine = preferences.engine().get()\n            val translated = if (engine == TranslationEngine.MYMEMORY.id) {\n                google.translateMyMemory(request.texts, request.source, request.target)\n            } else {\n                google.translate(request.texts, request.source, request.target)\n            }\n            return TranslateResult(translated, false, if (engine == TranslationEngine.MYMEMORY.id) "MyMemory" else "Google")
+            val engine = preferences.engine().get()
+            val translated = if (engine == TranslationEngine.MYMEMORY.id) {
+                google.translateMyMemory(request.texts, request.source, request.target)
+            } else {
+                google.translate(request.texts, request.source, request.target)
+            }
+            return TranslateResult(translated, false, if (engine == TranslationEngine.MYMEMORY.id) "MyMemory" else "Google")
         }
         val primary = store.defaultProfile()
             ?: throw PageTranslationException("Add an AI model first (Reader settings > Your AI model)")
