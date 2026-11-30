@@ -201,6 +201,7 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
                 TranslationEngine.MYMEMORY.id to "MyMemory · free quota",
                 TranslationEngine.YANDEX.id to "Yandex Translate · free web",
                 TranslationEngine.REVERSO.id to "Reverso · free web",
+                TranslationEngine.MICROSOFT.id to "Microsoft Translator · free web",
             )
             Chooser(
                 label = stringResource(KMR.strings.translate_window_engine),
@@ -215,6 +216,8 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
                     "Yandex uses its public web endpoint. It may be rate-limited or changed; Google is used automatically if it fails."
                 TranslationEngine.REVERSO.id ->
                     "Reverso supports a smaller set of language pairs. Google is used automatically when the selected pair is unsupported or the service fails."
+                TranslationEngine.MICROSOFT.id ->
+                    "Microsoft uses its public Bing web endpoint, not Azure. The endpoint is unofficial and may be blocked or changed; Google is used automatically if it fails."
                 else -> null
             }
             onlineNotice?.let {
