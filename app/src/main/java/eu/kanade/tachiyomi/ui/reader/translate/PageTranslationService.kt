@@ -227,10 +227,6 @@ object PageTranslationService {
         target: String,
     ): Outcome {
         val wantsVision = preferences.visionEnabled().get() && profiles.defaultProfile()?.supportsVision == true
-        val result = arrayOfNulls<String>(texts.size)
-        var usedVision = false
-        var name = ""
-
         // Groups of indexes sent together, with the vertical band of the page they live in (vision only).
         val batchLimit = preferences.batchSize().get().coerceIn(MIN_BATCH, MAX_BATCH)
         val groupedIndexes: List<Pair<List<Int>, IntRange?>> = if (wantsVision) {
