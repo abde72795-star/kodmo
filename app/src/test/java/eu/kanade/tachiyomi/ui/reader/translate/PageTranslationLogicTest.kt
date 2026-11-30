@@ -242,7 +242,7 @@ class PageTranslationLogicTest {
             })
             .build()
 
-        GoogleWebTranslator(client).translateReverso(listOf("first line", "second line"), "ja", "en") shouldBe
+        GoogleWebTranslator(client).translateReverso(listOf("first line", "second line"), "en", "fr") shouldBe
             listOf("first line", "second line")
         requests shouldBe 1
         sentBody.contains("\"direction\":\"ja-en\"") shouldBe true
