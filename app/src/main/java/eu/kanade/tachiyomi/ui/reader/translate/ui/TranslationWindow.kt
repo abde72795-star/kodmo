@@ -245,7 +245,7 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
                 steps = 1,
             )
             val speedLevel = speed.coerceIn(0, 2)
-            val speedLabels = listOf("Fast · no extra delay", "Balanced · 180 ms between batches", "Slow · 500 ms between batches")
+            val speedLabels = listOf("Fast · 3 parallel batches", "Balanced · 2 parallel · 180 ms stagger", "Slow · 1 batch · 500 ms stagger")
             Text("Translation speed: ${speedLabels[speedLevel]}", color = Color.White, fontSize = 13.sp)
             Slider(
                 value = speedLevel.toFloat(),
