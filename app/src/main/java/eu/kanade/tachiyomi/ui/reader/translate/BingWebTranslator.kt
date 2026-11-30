@@ -175,7 +175,8 @@ class BingWebTranslator(baseClient: OkHttpClient) {
         if (start < 0) return null
         val begin = start + marker.length
         val end = text.indexOf('"', begin)
-        return text.substring(begin, end).takeIf { end >= 0 && it.isNotBlank() }
+        if (end < 0) return null
+        return text.substring(begin, end).takeIf { it.isNotBlank() }
     }
 
     private fun splitMarked(reply: String, markers: List<String>): List<String>? {
