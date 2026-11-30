@@ -25,8 +25,8 @@ class DeepLWebEngineTest {
         val body = DeepLWebEngine.payload(listOf("a", "b", "c"), "ja", "en", 1_000_001L)
         body shouldContain "\"target_lang\":\"EN-US\""
         body shouldContain "\"source_lang_user_selected\":\"JA\""
-        body.indexOf("\"a\"") < body.indexOf("\"b\"") shouldBe true
-        body.indexOf("\"b\"") < body.indexOf("\"c\"") shouldBe true
+        (body.indexOf("\"a\"") < body.indexOf("\"b\"")) shouldBe true
+        (body.indexOf("\"b\"") < body.indexOf("\"c\"")) shouldBe true
     }
 
     @Test
