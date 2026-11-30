@@ -323,6 +323,29 @@ class PageTranslationLogicTest {
     }
 
     @Test
+    fun `DeepL web sends OCR blocks as one JSON text array and maps results`() = runBlocking {
+        var requests = 0
+        var body = ""
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                requests++
+                body = Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
+                val texts = Json.parseToJsonElement(body).jsonObject["text"]!!.jsonArray
+                val translated = texts.map { item ->
+                    """{"text":${JsonPrimitive(item.jsonPrimitive.content).toString()}}"""
+                }.joinToString(",")
+                respond(chain.request(), 200, """{"translations":[$translated]}""")
+            })
+            .build()
+
+        GoogleWebTranslator(client).translateDeepL(listOf("first line", "second line"), "ja", "ar") shouldBe
+            listOf("first line", "second line")
+        requests shouldBe 1
+        body.contains("\"target_lang\":\"ar\"") shouldBe true
+        body.contains("\"source_lang\":\"ja\"") shouldBe true
+    }
+
+    @Test
     fun `Claude profile defaults to the current Sonnet model`() {
         AiProviderKind.CLAUDE.defaultModel shouldBe "claude-sonnet-4-6"
         AiProviderKind.CLAUDE.protocol shouldBe eu.kanade.tachiyomi.ui.reader.translate.ai.AiProtocol.CLAUDE
