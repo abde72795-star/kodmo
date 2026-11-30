@@ -250,17 +250,19 @@ object AiProtocols {
 
         val type = when {
             looksLikeInvalidGoogleKey -> AiException.Type.AUTH
-            else -> when (code) {
-            400, 422, 413 -> AiException.Type.INVALID_REQUEST
-            401 -> AiException.Type.AUTH
-            402 -> AiException.Type.PAYMENT
-            403 -> AiException.Type.PERMISSION
-            404 -> AiException.Type.NOT_FOUND
-            408, 504, 524 -> AiException.Type.TIMEOUT
-            429 -> AiException.Type.RATE_LIMIT
-            502, 503, 529 -> AiException.Type.UNAVAILABLE
-            in 500..599 -> AiException.Type.SERVER
-            else -> AiException.Type.OTHER
+            else -> {
+                when (code) {
+                    400, 422, 413 -> AiException.Type.INVALID_REQUEST
+                    401 -> AiException.Type.AUTH
+                    402 -> AiException.Type.PAYMENT
+                    403 -> AiException.Type.PERMISSION
+                    404 -> AiException.Type.NOT_FOUND
+                    408, 504, 524 -> AiException.Type.TIMEOUT
+                    429 -> AiException.Type.RATE_LIMIT
+                    502, 503, 529 -> AiException.Type.UNAVAILABLE
+                    in 500..599 -> AiException.Type.SERVER
+                    else -> AiException.Type.OTHER
+                }
             }
         }
         val message = if (looksLikeInvalidGoogleKey) {
