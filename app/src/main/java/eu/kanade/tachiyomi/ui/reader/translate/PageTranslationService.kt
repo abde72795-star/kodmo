@@ -123,9 +123,9 @@ object PageTranslationService {
     private val prefetching = ConcurrentHashMap.newKeySet<String>()
     private val visibleWaiters = AtomicInteger()
     private data class DownloadPrefetchRequest(
+        val file: File,
         val key: String,
-        val file: File? = null,
-        val uniFile: UniFile? = null,
+        val deleteAfter: Boolean = false,
     )
     private val downloadPrefetchQueue = Channel<DownloadPrefetchRequest>(Channel.UNLIMITED)
     private val downloadPrefetchSeen = ConcurrentHashMap.newKeySet<String>()
@@ -133,16 +133,11 @@ object PageTranslationService {
     private val downloadPrefetchWorker = prefetchScope.launch {
         for (request in downloadPrefetchQueue) {
             try {
-                val fileExists = request.file?.isFile ?: (request.uniFile?.isFile == true)
-                if (!preferences.enabled().get() || !preferences.pretranslateDownloads().get() || !fileExists) {
+                if (!preferences.enabled().get() || !preferences.pretranslateDownloads().get() || !request.file.isFile) {
                     downloadPrefetchSeen.remove(request.key)
                     continue
                 }
-                val bytes = withIOContext {
-                    request.file?.readBytes()
-                        ?: request.uniFile?.openInputStream()?.use { it.readBytes() }
-                        ?: ByteArray(0)
-                }
+                val bytes = withIOContext { request.file.readBytes() }
                 if (bytes.isEmpty() || translateBytes(bytes, publishStatus = false) == null) {
                     downloadPrefetchSeen.remove(request.key)
                 }
@@ -157,11 +152,13 @@ object PageTranslationService {
             } catch (e: Throwable) {
                 downloadPrefetchSeen.remove(request.key)
                 logcat(LogPriority.WARN, e) { "Could not pretranslate downloaded chapter page" }
+            } finally {
+                if (request.deleteAfter) request.file.delete()
             }
         }
     }
 
-    /** Queue downloaded pages as file references; the single worker reads and translates one at a time. */
+    /** Copy downloaded pages into a temporary queue so archive cleanup cannot race pretranslation. */
     fun prefetchDownloaded(file: UniFile) {
         if (!preferences.enabled().get() || !preferences.pretranslateDownloads().get() || !file.isFile) return
         val key = listOf(
@@ -173,8 +170,24 @@ object PageTranslationService {
             preferences.epoch().get(),
         ).joinToString("|")
         if (!downloadPrefetchSeen.add(key)) return
-        if (downloadPrefetchQueue.trySend(DownloadPrefetchRequest(key = key, uniFile = file)).isFailure) {
+
+        val queueDirectory = File(application.cacheDir, "download_translation_queue").apply { mkdirs() }
+        val queuedFile = File(queueDirectory, "${TranslatedPageCache.sha256(key)}.img")
+        try {
+            queuedFile.delete()
+            file.openInputStream().use { input ->
+                queuedFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (!queuedFile.isFile || queuedFile.length() == 0L ||
+                downloadPrefetchQueue.trySend(DownloadPrefetchRequest(queuedFile, key, deleteAfter = true)).isFailure
+            ) {
+                downloadPrefetchSeen.remove(key)
+                queuedFile.delete()
+            }
+        } catch (e: Throwable) {
             downloadPrefetchSeen.remove(key)
+            queuedFile.delete()
+            logcat(LogPriority.WARN, e) { "Could not queue downloaded chapter page for translation" }
         }
     }
 
@@ -190,7 +203,7 @@ object PageTranslationService {
             preferences.epoch().get(),
         ).joinToString("|")
         if (!downloadPrefetchSeen.add(key)) return
-        if (downloadPrefetchQueue.trySend(DownloadPrefetchRequest(key = key, file = file)).isFailure) {
+        if (downloadPrefetchQueue.trySend(DownloadPrefetchRequest(file, key)).isFailure) {
             downloadPrefetchSeen.remove(key)
         }
     }
