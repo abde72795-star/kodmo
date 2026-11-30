@@ -76,6 +76,7 @@ class TextTranslator(
                     TranslationEngine.YANDEX.id -> google.translateYandex(request.texts, request.source, request.target)
                     TranslationEngine.REVERSO.id -> google.translateReverso(request.texts, request.source, request.target)
                     TranslationEngine.MICROSOFT.id -> bing.translate(request.texts, request.source, request.target)
+                    TranslationEngine.DEEPL_WEB.id -> google.translateDeepL(request.texts, request.source, request.target)
                     else -> google.translate(request.texts, request.source, request.target)
                 } to name
             } catch (e: CancellationException) {
