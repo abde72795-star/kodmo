@@ -126,6 +126,7 @@ enum class TranslationEngine(val id: String) {
     MYMEMORY("mymemory"),
     YANDEX("yandex"),
     REVERSO("reverso"),
+    MICROSOFT("microsoft"),
 }
 
 enum class OcrEngineMode(val id: String) {
