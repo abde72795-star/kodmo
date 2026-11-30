@@ -121,7 +121,7 @@ object PageTranslationService {
      * The queue is deliberately bounded so aggressive source preloading cannot fill memory.
      */
     fun prefetch(bytes: ByteArray) {
-        if (!preferences.enabled().get() || bytes.isEmpty() || prefetching.size >= MAX_PREFETCH_PAGES) return
+        if (!preferences.enabled().get() || bytes.isEmpty() || prefetching.size >= maxPrefetchPages()) return
         val key = TranslatedPageCache.sha256(bytes)
         if (!prefetching.add(key)) return
         prefetchScope.launch {
@@ -152,6 +152,12 @@ object PageTranslationService {
 
     /** OCR and drawing are memory heavy: one page at a time. */
     private val gate = Semaphore(1)
+
+    private fun maxPrefetchPages(): Int = when (preferences.translationSpeed().get().coerceIn(0, 2)) {
+        0 -> 4
+        1 -> 3
+        else -> 1
+    }
 
     /**
      * Returns the translated image for [source], or null when the page cannot or need not be translated
@@ -428,7 +434,6 @@ object PageTranslationService {
         return out.toByteArray()
     }
 
-    private const val MAX_PREFETCH_PAGES = 3
     private const val MAX_PIXELS = 40_000_000L
     private const val BLOCKS_CACHE_BYTES = 32L * 1024 * 1024
     private const val MIN_RETRY_WIDTH = 600
