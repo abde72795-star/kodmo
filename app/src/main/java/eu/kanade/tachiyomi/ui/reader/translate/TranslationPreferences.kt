@@ -78,7 +78,6 @@ class TranslationPreferences(
         engine().changes(),
         ocrEngine().changes(),
         batchSize().changes(),
-        translationSpeed().changes(),
         styleTemplate().changes(),
         customStyle().changes(),
         epoch().changes(),
