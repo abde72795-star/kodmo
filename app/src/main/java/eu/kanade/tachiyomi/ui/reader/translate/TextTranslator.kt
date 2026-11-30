@@ -26,6 +26,7 @@ class TextTranslator(
     private val client: AiClient,
     private val preferences: TranslationPreferences,
     private val google: GoogleWebTranslator,
+    private val bing: BingWebTranslator,
 ) {
     private fun options(profile: AiProfile, request: TranslateRequest, vision: Boolean) = PromptOptions(
         source = request.source,
