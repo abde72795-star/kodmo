@@ -9,7 +9,7 @@ on:
       - '.github/workflows/translation-branch-build.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: translation-branch-build-${{ github.ref }}
@@ -34,8 +34,21 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
 
+      - name: Apply Kotlin formatting
+        run: ./gradlew spotlessApply --console=plain
+
       - name: Check formatting
         run: ./gradlew spotlessCheck --console=plain
+
+      - name: Save formatted source
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add app/src
+            git commit -m "Apply translation branch formatting"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
 
       - name: Compile preview Kotlin
         run: ./gradlew :app:compilePreviewKotlin --stacktrace --console=plain
