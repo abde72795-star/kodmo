@@ -78,6 +78,7 @@ class PagerPageHolder(
 
     /** Re-renders the page when page translation is switched on or off. */
     private var translationToggleJob: Job? = null
+    private var imageGeneration = 0
     // KMK <--
 
     /**
@@ -97,7 +98,8 @@ class PagerPageHolder(
         // SY <--
         // KMK -->
         translationToggleJob = scope.launch {
-            translationPreferences.reloadSignal(textStylePreferences.changes()).drop(1).collect {
+            translationPreferences.reloadSignal(textStylePreferences.changes()).drop(1).collectLatest {
+                imageGeneration++
                 if (page.status == Page.State.Ready) setImage()
             }
         }
@@ -116,6 +118,7 @@ class PagerPageHolder(
         // KMK -->
         translationToggleJob?.cancel()
         translationToggleJob = null
+        imageGeneration++
         // KMK <--
     }
 
@@ -196,6 +199,7 @@ class PagerPageHolder(
      * Called when the page is ready.
      */
     private suspend fun setImage() {
+        val generation = ++imageGeneration
         if (extraPage == null) {
             progressIndicator?.setProgress(0)
         } else {
@@ -250,7 +254,7 @@ class PagerPageHolder(
             }
             if (!isAnimated && translationPreferences.enabled().get()) {
                 val translated = PageTranslationService.translateBytes(sourceBytes)?.let { Buffer().write(it) }
-                if (translated != null) {
+                if (translated != null && generation == imageGeneration && translationPreferences.enabled().get()) {
                     val translatedBackground = if (viewer.config.automaticBackground) {
                         withIOContext { ImageUtil.chooseBackground(context, translated.peek()) }
                     } else {
