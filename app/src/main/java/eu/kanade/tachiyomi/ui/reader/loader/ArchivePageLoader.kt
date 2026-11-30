@@ -97,7 +97,7 @@ internal class ArchivePageLoader(private val reader: ArchiveReader) : PageLoader
             .toList()
         // Warm a few pages before they enter the viewport; the queue is bounded by PageTranslationService.
         pages.take(3).forEach { page ->
-            page.stream?.invoke()?.use { PageTranslationService.prefetch(it.readBytes()) }
+            page.stream?.invoke()?.let(PageTranslationService::prefetch)
         }
         pages
     }
