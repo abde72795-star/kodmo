@@ -4,6 +4,7 @@ import android.app.Application
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.translate.PageTranslationService
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import kotlinx.coroutines.CoroutineScope
@@ -65,7 +66,7 @@ internal class ArchivePageLoader(private val reader: ArchiveReader) : PageLoader
             return DirectoryPageLoader(UniFile.fromFile(tmpDir)!!).getPages()
         }
         // SY <--
-        entries
+        val pages = entries
             .filter { it.isFile && ImageUtil.isImage(it.name) { reader.getInputStream(it.name)!! } }
             .sortedWith { f1, f2 -> f1.name.compareToCaseInsensitiveNaturalOrder(f2.name) }
             .mapIndexed { i, entry ->
@@ -94,6 +95,11 @@ internal class ArchivePageLoader(private val reader: ArchiveReader) : PageLoader
                 }
             }
             .toList()
+        // Warm a few pages before they enter the viewport; the queue is bounded by PageTranslationService.
+        pages.take(3).forEach { page ->
+            page.stream?.invoke()?.use { PageTranslationService.prefetch(it.readBytes()) }
+        }
+        pages
     }
 
     override suspend fun loadPage(page: ReaderPage) {
