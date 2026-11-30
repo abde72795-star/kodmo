@@ -11,6 +11,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -63,6 +64,71 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
             }.awaitAll()
         }
         return result.mapIndexed { index, value -> value ?: texts[index] }
+    }
+
+    suspend fun translateDeepL(texts: List<String>, source: String, target: String): List<String> {
+        if (texts.isEmpty()) return emptyList()
+        val groups = mutableListOf<List<Int>>()
+        var current = mutableListOf<Int>()
+        var length = 0
+        texts.indices.forEach { index ->
+            val size = texts[index].length + 16
+            if (current.isNotEmpty() && length + size > DEEPL_MAX_QUERY_CHARS) {
+                groups += current
+                current = mutableListOf()
+                length = 0
+            }
+            current += index
+            length += size
+        }
+        if (current.isNotEmpty()) groups += current
+
+        val output = arrayOfNulls<String>(texts.size)
+        for ((groupIndex, indexes) in groups.withIndex()) {
+            val payload = buildJsonObject {
+                putJsonArray("text") { indexes.forEach { add(JsonPrimitive(texts[it])) } }
+                put("target_lang", deeplCode(target))
+                if (source != TranslationLanguages.AUTO) put("source_lang", deeplCode(source))
+            }.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            var translated: List<String>? = null
+            repeat(2) { attempt ->
+                val request = Request.Builder()
+                    .url(DEEPL_WEB_URL)
+                    .header("Accept", "application/json")
+                    .post(payload)
+                    .build()
+                val response = try {
+                    client.newCall(request).await()
+                } catch (e: IOException) {
+                    throw PageTranslationException("Could not reach DeepL web translation", e)
+                }
+                response.use {
+                    val body = it.body.string()
+                    if (it.code == 429 && attempt == 0) {
+                        delay(DEEPL_RETRY_DELAY_MS)
+                        return@repeat
+                    }
+                    if (!it.isSuccessful) throw PageTranslationException("DeepL web error (HTTP ${it.code})")
+                    val root = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
+                        ?: throw PageTranslationException("DeepL returned an unreadable answer")
+                    translated = root["translations"]?.jsonArray?.mapNotNull { item ->
+                        item.jsonObject["text"]?.jsonPrimitive?.contentOrNull
+                    }?.takeIf { it.size == indexes.size }
+                        ?: throw PageTranslationException("DeepL returned an incomplete batch")
+                }
+                return@repeat
+            }
+            val values = translated ?: throw PageTranslationException("DeepL web translation was rate-limited")
+            indexes.forEachIndexed { index, original -> output[original] = values[index] }
+            if (groupIndex < groups.lastIndex) delay(DEEPL_PAUSE_MS)
+        }
+        return output.mapIndexed { index, value -> value ?: texts[index] }
+    }
+
+    private fun deeplCode(language: String): String = when (language) {
+        "zh" -> "zh-Hans"
+        "pt" -> "pt-BR"
+        else -> language
     }
 
     suspend fun translateYandex(texts: List<String>, source: String, target: String): List<String> =
@@ -352,6 +418,10 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
         private const val MYMEMORY_MAX_QUERY_BYTES = 450
         private const val YANDEX_MAX_QUERY_CHARS = 4500
         private const val REVERSO_MAX_QUERY_CHARS = 4500
+        private const val DEEPL_MAX_QUERY_CHARS = 4500
+        private const val DEEPL_PAUSE_MS = 2_000L
+        private const val DEEPL_RETRY_DELAY_MS = 3_000L
+        private const val DEEPL_WEB_URL = "https://oneshot-free.www.deepl.com/v1/translate"
         private const val YANDEX_PAUSE_MS = 750L
         private const val REVERSO_PAUSE_MS = 600L
         private const val BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36"
