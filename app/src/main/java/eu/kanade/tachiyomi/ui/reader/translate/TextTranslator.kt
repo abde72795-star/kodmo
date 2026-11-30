@@ -56,12 +56,41 @@ class TextTranslator(
     suspend fun translate(request: TranslateRequest): TranslateResult {
         if (online()) {
             val engine = preferences.engine().get()
-            val translated = if (engine == TranslationEngine.MYMEMORY.id) {
-                google.translateMyMemory(request.texts, request.source, request.target)
-            } else {
-                google.translate(request.texts, request.source, request.target)
+            val name = when (engine) {
+                TranslationEngine.MYMEMORY.id -> "MyMemory"
+                TranslationEngine.YANDEX.id -> "Yandex"
+                TranslationEngine.REVERSO.id -> "Reverso"
+                else -> "Google"
             }
-            return TranslateResult(translated, false, if (engine == TranslationEngine.MYMEMORY.id) "MyMemory" else "Google")
+            val (translated, usedEngine) = try {
+                when (engine) {
+                    TranslationEngine.MYMEMORY.id -> {
+                        if (request.source == TranslationLanguages.AUTO) {
+                            throw PageTranslationException("MyMemory needs a selected source language")
+                        }
+                        google.translateMyMemory(request.texts, request.source, request.target)
+                    }
+                    TranslationEngine.YANDEX.id -> google.translateYandex(request.texts, request.source, request.target)
+                    TranslationEngine.REVERSO.id -> google.translateReverso(request.texts, request.source, request.target)
+                    else -> google.translate(request.texts, request.source, request.target)
+                } to name
+            } catch (e: CancellationException) {
+                throw e
+            } catch (primary: Exception) {
+                if (engine == TranslationEngine.ONLINE.id) {
+                    throw PageTranslationException(primary.message ?: "Google translation failed", primary)
+                }
+                try {
+                    google.translate(request.texts, request.source, request.target) to "$name unavailable · Google fallback"
+                } catch (fallback: Exception) {
+                    if (fallback is CancellationException) throw fallback
+                    throw PageTranslationException(
+                        "$name failed: ${primary.message ?: "service unavailable"}; Google fallback failed: ${fallback.message ?: "service unavailable"}",
+                        fallback,
+                    )
+                }
+            }
+            return TranslateResult(translated, false, usedEngine)
         }
         val primary = store.defaultProfile()
             ?: throw PageTranslationException("Add an AI model first (Reader settings > Your AI model)")
