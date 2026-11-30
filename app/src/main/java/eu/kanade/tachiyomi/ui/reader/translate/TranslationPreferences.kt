@@ -118,7 +118,7 @@ enum class TextColorMode(val id: String) {
 
 enum class TranslationEngine(val id: String) {
     AI("ai"),
-    ONLINE("online"),
+    ONLINE("online"),\n    MYMEMORY("mymemory"),
 }
 
 enum class OcrEngineMode(val id: String) {
