@@ -12,7 +12,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -275,11 +274,9 @@ class AiModelScreen : Screen() {
 
         AlertDialog(
             onDismissRequest = onDismiss,
-            colors = AlertDialogDefaults.colors(
-                containerColor = Color(0xFF120D1D),
-                titleContentColor = Color(0xFFF4EFFF),
-                textContentColor = Color(0xFFD8CDE8),
-            ),
+            containerColor = Color(0xFF120D1D),
+            titleContentColor = Color(0xFFF4EFFF),
+            textContentColor = Color(0xFFD8CDE8),
             title = { Text(stringResource(if (isNew) KMR.strings.ai_model_add else KMR.strings.ai_model_edit)) },
             text = {
                 Column(
