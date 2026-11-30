@@ -266,6 +266,20 @@ class PagerPageHolder(
                         removeErrorLayout()
                     }
                 }
+                // Local archives and folders are not progressively downloaded like HTTP chapters.
+                if (page.chapter.pageLoader?.isLocal == true) {
+                    scope.launchIO {
+                        val afterIndex = maxOf(page.index, extraPage?.index ?: page.index)
+                        val nextPages = page.chapter.pages.orEmpty()
+                            .asSequence()
+                            .filter { it.index > afterIndex && it.status == Page.State.Ready }
+                            .take(2)
+                        for (next in nextPages) {
+                            val input = runCatching { next.stream?.invoke() }.getOrNull() ?: continue
+                            PageTranslationService.prefetch(input)
+                        }
+                    }
+                }
             }
         } catch (e: CancellationException) {
             throw e
