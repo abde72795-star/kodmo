@@ -8,6 +8,9 @@ import android.os.Build
 import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore
 import eu.kanade.tachiyomi.ui.reader.translate.font.FontStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -66,6 +69,8 @@ object PageTranslationService {
         val bottom: Int,
         val original: String,
         val translated: String,
+        val id: String = "",
+        val readingOrder: Int = 0,
     )
 
     /** Recognised text and its translation, kept apart from the drawn image so a new font needs no new request. */
@@ -165,10 +170,18 @@ object PageTranslationService {
                 var usedVision = false
                 var profileName = ""
                 if (stored != null) {
-                    translatedBlocks = stored.map { TranslatedBlock(Rect(it.left, it.top, it.right, it.bottom), it.original, it.translated) }
+                    translatedBlocks = stored.map {
+                        TranslatedBlock(Rect(it.left, it.top, it.right, it.bottom), it.original, it.translated, it.id, it.readingOrder)
+                    }
                 } else {
                     _status.value = Status.Working(running.value, Status.Stage.OCR)
-                    val blocks = recogniseWithRetry(bitmap, source)
+                    val blocks = recogniseWithRetry(bitmap, source).mapIndexed { index, block ->
+                        val box = block.box
+                        block.copy(
+                            id = "${imageHash.take(16)}:$index:${box.left}:${box.top}:${box.right}:${box.bottom}",
+                            readingOrder = index,
+                        )
+                    }
                     if (blocks.isEmpty()) {
                         _status.value = Status.Failed("No text found in this page")
                         return@withPermit null
@@ -178,9 +191,11 @@ object PageTranslationService {
                     val outcome = translateAll(bitmap, blocks, texts, source, target)
                     usedVision = outcome.usedVision
                     profileName = outcome.profileName
-                    translatedBlocks = blocks.mapIndexed { i, b -> TranslatedBlock(b.box, b.text, outcome.texts[i]) }
+                    translatedBlocks = blocks.mapIndexed { i, b ->
+                        TranslatedBlock(b.box, b.text, outcome.texts[i], b.id, b.readingOrder)
+                    }
                     val toStore = translatedBlocks.map {
-                        StoredBlock(it.box.left, it.box.top, it.box.right, it.box.bottom, it.original, it.translated)
+                        StoredBlock(it.box.left, it.box.top, it.box.right, it.box.bottom, it.original, it.translated, it.id, it.readingOrder)
                     }
                     blocksCache.put(blocksKey, json.encodeToString(toStore).toByteArray(Charsets.UTF_8))
                 }
@@ -232,19 +247,42 @@ object PageTranslationService {
             texts.indices.chunked(batchLimit).map { it to null }
         }
 
-        val delayBetweenBatches = when (preferences.translationSpeed().get().coerceIn(0, 2)) {
+        val speed = preferences.translationSpeed().get().coerceIn(0, 2)
+        val delayBetweenBatches = when (speed) {
             0 -> 0L
             1 -> MEDIUM_BATCH_DELAY_MS
             else -> SLOW_BATCH_DELAY_MS
         }
-        groupedIndexes.forEachIndexed { batchIndex, (indexes, band) ->
-            if (batchIndex > 0 && delayBetweenBatches > 0L) delay(delayBetweenBatches)
-            val jpeg = band?.let { jpegOf(bitmap, it.first, it.last + 1) }
-            val reply = translator.translate(TranslateRequest(indexes.map { texts[it] }, source, target, jpeg))
-            usedVision = usedVision || reply.usedVision
-            name = reply.profileName
-            indexes.forEachIndexed { n, i -> result[i] = reply.texts[n] }
+        // Fast overlaps up to three provider batches; balanced overlaps two; slow is sequential.
+        // Batch size controls the number of OCR blocks per request independently.
+        val maxParallelBatches = when (speed) {
+            0 -> 3
+            1 -> 2
+            else -> 1
         }
+        val limiter = Semaphore(maxParallelBatches)
+        val replies = coroutineScope {
+            groupedIndexes.mapIndexed { batchIndex, (indexes, band) ->
+                async {
+                    if (batchIndex > 0 && delayBetweenBatches > 0L) {
+                        delay(delayBetweenBatches * batchIndex)
+                    }
+                    limiter.withPermit {
+                        val jpeg = band?.let { jpegOf(bitmap, it.first, it.last + 1) }
+                        indexes to translator.translate(TranslateRequest(indexes.map { texts[it] }, source, target, jpeg))
+                    }
+                }
+            }.awaitAll()
+        }
+        val result = arrayOfNulls<String>(texts.size)
+        replies.forEach { (indexes, reply) ->
+            indexes.forEachIndexed { n, i -> result[i] = reply.texts.getOrNull(n) }
+        }
+        if (result.any { it == null }) {
+            throw PageTranslationException("The translation engine returned an incomplete batch; the page was not rendered")
+        }
+        val usedVision = replies.any { it.second.usedVision }
+        val name = replies.lastOrNull()?.second?.profileName.orEmpty()
         return Outcome(result.map { it.orEmpty() }, usedVision, name)
     }
 
