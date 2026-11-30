@@ -4,18 +4,24 @@ import eu.kanade.tachiyomi.network.await
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.MediaType.Companion.toMediaType
 import java.io.IOException
 
 /**
@@ -58,6 +64,159 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
         }
         return result.mapIndexed { index, value -> value ?: texts[index] }
     }
+
+    suspend fun translateYandex(texts: List<String>, source: String, target: String): List<String> =
+        translateMarkedGroups(texts, YANDEX_MAX_QUERY_CHARS) { payload ->
+            translateYandexOne(payload, target)
+        }
+
+    suspend fun translateReverso(texts: List<String>, source: String, target: String): List<String> {
+        val sourceCode = reversoCode(source)
+            ?: throw PageTranslationException("Reverso needs an explicit supported source language")
+        val targetCode = reversoCode(target)
+            ?: throw PageTranslationException("Reverso does not support the selected target language")
+        return translateMarkedGroups(texts, REVERSO_MAX_QUERY_CHARS) { payload ->
+            translateReversoOne(payload, sourceCode, targetCode)
+        }
+    }
+
+    private suspend fun translateMarkedGroups(
+        texts: List<String>,
+        maxChars: Int,
+        translatePayload: suspend (String) -> String,
+    ): List<String> {
+        if (texts.isEmpty()) return emptyList()
+        val groups = mutableListOf<List<Int>>()
+        var current = mutableListOf<Int>()
+        var length = 0
+        texts.indices.forEach { index ->
+            val size = texts[index].length + 32
+            if (current.isNotEmpty() && length + size > maxChars) {
+                groups += current
+                current = mutableListOf()
+                length = 0
+            }
+            current += index
+            length += size
+        }
+        if (current.isNotEmpty()) groups += current
+
+        val output = arrayOfNulls<String>(texts.size)
+        for ((groupIndex, indexes) in groups.withIndex()) {
+            val values = indexes.map { texts[it] }
+            val translated = if (values.size == 1 || values.all { it.isBlank() }) {
+                values.map { if (it.isBlank()) it else translatePayload(it) }
+            } else {
+                val markers = values.indices.map { "ZXQKOMIKKU${it}QXZ" }
+                val payload = values.indices.joinToString("\n") { "${values[it]}\n${markers[it]}" }
+                val grouped = runCatching { translatePayload(payload) }.getOrNull()
+                val mapped = grouped?.let { splitMarkedReply(it, markers) }
+                if (mapped != null) mapped else {
+                    values.map { value ->
+                        if (value.isBlank()) value else {
+                            if (groupIndex > 0) delay(350)
+                            translatePayload(value)
+                        }
+                    }
+                }
+            }
+            indexes.forEachIndexed { i, original -> output[original] = translated[i] }
+            if (groupIndex < groups.lastIndex) delay(350)
+        }
+        return output.mapIndexed { index, value -> value ?: texts[index] }
+    }
+
+    private fun splitMarkedReply(reply: String, markers: List<String>): List<String>? {
+        val result = ArrayList<String>(markers.size)
+        var remainder = reply
+        markers.forEach { marker ->
+            val position = remainder.indexOf(marker)
+            if (position < 0) return null
+            result += remainder.substring(0, position).trim()
+            remainder = remainder.substring(position + marker.length).trimStart()
+        }
+        return result.takeIf { it.size == markers.size }
+    }
+
+    private suspend fun translateYandexOne(text: String, target: String): String {
+        val form = FormBody.Builder()
+            .add("text", text)
+            .add("brandID", "int")
+            .add("statLang", yandexCode(target))
+            .add("targetLang", "auto")
+            .add("locale", yandexCode(target))
+            .add("clid", "2270494")
+            .add("disable", "serp")
+            .add("use_llm_srv", "0")
+            .build()
+        val request = Request.Builder()
+            .url("https://api.browser.yandex.com/instaserp/translate")
+            .header("User-Agent", BROWSER_USER_AGENT)
+            .header("Accept", "application/json")
+            .post(form)
+            .build()
+        val response = try {
+            client.newCall(request).await()
+        } catch (e: IOException) {
+            throw PageTranslationException("Could not reach Yandex Translate", e)
+        }
+        response.use {
+            val body = it.body.string()
+            if (!it.isSuccessful) throw PageTranslationException("Yandex Translate error (HTTP ${it.code})")
+            val root = runCatching { Json.parseToJsonElement(body).jsonArray }.getOrNull()
+                ?: throw PageTranslationException("Yandex returned an unreadable answer")
+            return root.firstOrNull()?.jsonObject?.get("text")?.jsonPrimitive?.contentOrNull
+                ?.takeIf { value -> value.isNotBlank() }
+                ?: throw PageTranslationException("Yandex returned no translated text")
+        }
+    }
+
+    private suspend fun translateReversoOne(text: String, source: String, target: String): String {
+        val body = buildJsonObject {
+            put("source", text)
+            put("direction", "${source}-${target}")
+            put("deviceId", "0")
+            put("uiLang", "en")
+            put("origin", "chromeextension")
+            put("accessToken", "")
+            put("appId", "0")
+        }.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+        val request = Request.Builder()
+            .url("https://cps.reverso.net/api2/TranslateText")
+            .header("User-Agent", BROWSER_USER_AGENT)
+            .header("Accept", "application/json")
+            .post(body)
+            .build()
+        val response = try {
+            client.newCall(request).await()
+        } catch (e: IOException) {
+            throw PageTranslationException("Could not reach Reverso Translate", e)
+        }
+        response.use {
+            val responseBody = it.body.string()
+            if (!it.isSuccessful) throw PageTranslationException("Reverso error (HTTP ${it.code})")
+            val root = runCatching { Json.parseToJsonElement(responseBody).jsonObject }.getOrNull()
+                ?: throw PageTranslationException("Reverso returned an unreadable answer")
+            val success = root["success"]?.jsonPrimitive?.contentOrNull
+            if (success == "false" || root["error"]?.jsonPrimitive?.contentOrNull == "true") {
+                throw PageTranslationException("Reverso could not translate this language pair")
+            }
+            return root["translation"]?.jsonPrimitive?.contentOrNull
+                ?.takeIf { value -> value.isNotBlank() }
+                ?: throw PageTranslationException("Reverso returned no translated text")
+        }
+    }
+
+    private fun yandexCode(language: String): String = when (language) {
+        "zh", "zh-Hans", "zh-Hant" -> "zh"
+        "pt-BR" -> "pt"
+        "nb" -> "no"
+        "he" -> "he"
+        else -> language
+    }
+
+    private fun reversoCode(language: String): String? =
+        language.takeIf { it in setOf("en", "fr", "de", "es", "it", "ru") }
 
     private suspend fun translateGoogle(texts: List<String>, source: String, target: String): List<String> {
         if (texts.isEmpty()) return emptyList()
@@ -190,6 +349,9 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
         private const val TOO_MANY = 429
         private const val GOOGLE_MAX_QUERY_CHARS = 3500
         private const val MYMEMORY_MAX_QUERY_CHARS = 450
+        private const val YANDEX_MAX_QUERY_CHARS = 4500
+        private const val REVERSO_MAX_QUERY_CHARS = 4500
+        private const val BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36"
 
         fun code(language: String): String = when (language) {
             TranslationLanguages.AUTO -> "auto"
