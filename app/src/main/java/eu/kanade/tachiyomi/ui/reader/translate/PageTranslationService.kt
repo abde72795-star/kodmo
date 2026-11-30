@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -212,20 +213,28 @@ object PageTranslationService {
         var name = ""
 
         // Groups of indexes sent together, with the vertical band of the page they live in (vision only).
-        val groups: List<Pair<List<Int>, IntRange?>> = if (wantsVision) {
-            val band = max(bitmap.width * 2, MIN_BAND_PX)
-            if (bitmap.height <= band * 13 / 10) {
+        val batchLimit = preferences.batchSize().get().coerceIn(MIN_BATCH, MAX_BATCH)
+        val groupedIndexes: List<Pair<List<Int>, IntRange?>> = if (wantsVision) {
+            val bandHeight = max(bitmap.width * 2, MIN_BAND_PX)
+            val bands: List<Pair<List<Int>, IntRange>> = if (bitmap.height <= bandHeight * 13 / 10) {
                 listOf(texts.indices.toList() to (0 until bitmap.height))
             } else {
-                blocks.indices.groupBy { blocks[it].box.centerY() / band }.toSortedMap().map { (i, idx) ->
-                    idx to (i * band until min(bitmap.height, (i + 1) * band))
+                blocks.indices.groupBy { blocks[it].box.centerY() / bandHeight }.toSortedMap().map { (bandIndex, indexes) ->
+                    indexes to (bandIndex * bandHeight until min(bitmap.height, (bandIndex + 1) * bandHeight))
                 }
             }
+            bands.flatMap { (indexes, range) -> indexes.chunked(batchLimit).map { it to range } }
         } else {
-            texts.indices.chunked(MAX_BATCH).map { it to null }
+            texts.indices.chunked(batchLimit).map { it to null }
         }
 
-        for ((indexes, band) in groups) {
+        val delayBetweenBatches = when (preferences.translationSpeed().get().coerceIn(0, 2)) {
+            0 -> 0L
+            1 -> MEDIUM_BATCH_DELAY_MS
+            else -> SLOW_BATCH_DELAY_MS
+        }
+        groupedIndexes.forEachIndexed { batchIndex, (indexes, band) ->
+            if (batchIndex > 0 && delayBetweenBatches > 0L) delay(delayBetweenBatches)
             val jpeg = band?.let { jpegOf(bitmap, it.first, it.last + 1) }
             val reply = translator.translate(TranslateRequest(indexes.map { texts[it] }, source, target, jpeg))
             usedVision = usedVision || reply.usedVision
@@ -334,7 +343,10 @@ object PageTranslationService {
     private const val MAX_PIXELS = 40_000_000L
     private const val BLOCKS_CACHE_BYTES = 32L * 1024 * 1024
     private const val MIN_RETRY_WIDTH = 600
+    private const val MIN_BATCH = 4
     private const val MAX_BATCH = 60
+    private const val MEDIUM_BATCH_DELAY_MS = 180L
+    private const val SLOW_BATCH_DELAY_MS = 500L
     private const val MIN_BAND_PX = 1200
     private const val VISION_MAX_SIDE = 1568
     private const val STRIP_HEIGHT = 2400
