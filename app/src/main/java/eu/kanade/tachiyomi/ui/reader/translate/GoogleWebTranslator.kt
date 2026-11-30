@@ -38,7 +38,7 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
         var current = mutableListOf<Int>()
         var length = 0
         texts.indices.forEach { index ->
-            val size = texts[index].length + 24
+            val size = texts[index].toByteArray(Charsets.UTF_8).size + 24
             if (current.isNotEmpty() && length + size > MYMEMORY_MAX_QUERY_CHARS) {
                 groups += current
                 current = mutableListOf()
@@ -316,7 +316,7 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
     }
 
     private suspend fun translateMyMemoryOne(text: String, source: String, target: String): String {
-        if (text.length > MYMEMORY_MAX_QUERY_CHARS) {
+        if (text.toByteArray(Charsets.UTF_8).size > MYMEMORY_MAX_QUERY_BYTES) {
             throw PageTranslationException("MyMemory free requests are limited to about 500 characters per query")
         }
         val url = "https://api.mymemory.translated.net/get".toHttpUrl().newBuilder()
@@ -349,7 +349,7 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
         private const val MYMEMORY_PARALLEL = 2
         private const val TOO_MANY = 429
         private const val GOOGLE_MAX_QUERY_CHARS = 3500
-        private const val MYMEMORY_MAX_QUERY_CHARS = 450
+        private const val MYMEMORY_MAX_QUERY_BYTES = 450
         private const val YANDEX_MAX_QUERY_CHARS = 4500
         private const val REVERSO_MAX_QUERY_CHARS = 4500
         private const val YANDEX_PAUSE_MS = 750L
