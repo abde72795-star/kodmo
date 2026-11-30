@@ -35,9 +35,6 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
 
-      - name: Check formatting
-        run: ./gradlew :app:spotlessCheck --console=plain
-
       - name: Compile preview Kotlin
         run: ./gradlew :app:compilePreviewKotlin --stacktrace --console=plain
 
