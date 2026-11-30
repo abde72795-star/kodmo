@@ -40,7 +40,7 @@ class TextTranslator(
 
     /** Everything that changes the translated text, for the cache key. Never contains the API key. */
     fun signature(): String {
-        if (online()) return "google|b${preferences.batchSize().get()}|e${preferences.epoch().get()}"
+        if (online()) return "${preferences.engine().get()}|b${preferences.batchSize().get()}|e${preferences.epoch().get()}"
         val profile = store.defaultProfile() ?: return "none"
         val vision = preferences.visionEnabled().get() && profile.supportsVision
         val model = if (vision) profile.effectiveVisionModel else profile.effectiveModel
@@ -50,11 +50,11 @@ class TextTranslator(
             "|e${preferences.epoch().get()}"
     }
 
-    private fun online() = preferences.engine().get() == TranslationEngine.ONLINE.id
+    private fun online() = preferences.engine().get() != TranslationEngine.AI.id
 
     suspend fun translate(request: TranslateRequest): TranslateResult {
         if (online()) {
-            return TranslateResult(google.translate(request.texts, request.source, request.target), false, "Google")
+            val engine = preferences.engine().get()\n            val translated = if (engine == TranslationEngine.MYMEMORY.id) {\n                google.translateMyMemory(request.texts, request.source, request.target)\n            } else {\n                google.translate(request.texts, request.source, request.target)\n            }\n            return TranslateResult(translated, false, if (engine == TranslationEngine.MYMEMORY.id) "MyMemory" else "Google")
         }
         val primary = store.defaultProfile()
             ?: throw PageTranslationException("Add an AI model first (Reader settings > Your AI model)")
