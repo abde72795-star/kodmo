@@ -1,0 +1,55 @@
+name: Translation branch build
+on:
+  push:
+    branches:
+      - gpt/reader-translation-dock
+    paths:
+      - 'app/**'
+      - 'i18n-kmk/**'
+      - '.github/workflows/translation-branch-build.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: translation-branch-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+
+      - name: Check formatting
+        run: ./gradlew spotlessCheck --console=plain
+
+      - name: Compile preview Kotlin
+        run: ./gradlew :app:compilePreviewKotlin --stacktrace --console=plain
+
+      - name: Run translation unit tests
+        run: ./gradlew :app:testReleaseUnitTest --tests 'eu.kanade.tachiyomi.ui.reader.translate.*' --console=plain
+
+      - name: Build installable preview APK
+        run: ./gradlew assemblePreview --console=plain
+
+      - name: Upload preview APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Komikku-translation-preview-${{ github.sha }}
+          path: app/build/outputs/apk/preview/*.apk
+          if-no-files-found: error
+          retention-days: 7
