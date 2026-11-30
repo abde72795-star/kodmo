@@ -197,7 +197,8 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
 
             val engineNames = mapOf(
                 TranslationEngine.AI.id to stringResource(KMR.strings.translate_engine_ai),
-                TranslationEngine.ONLINE.id to "Google Translate · free",\n                TranslationEngine.MYMEMORY.id to "MyMemory · free quota",
+                TranslationEngine.ONLINE.id to "Google Translate · free",
+                TranslationEngine.MYMEMORY.id to "MyMemory · free quota",
             )
             Chooser(
                 label = stringResource(KMR.strings.translate_window_engine),
