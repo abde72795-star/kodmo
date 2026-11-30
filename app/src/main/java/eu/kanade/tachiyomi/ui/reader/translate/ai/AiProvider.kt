@@ -105,9 +105,9 @@ class AiException(
     cause: Throwable? = null,
 ) : Exception(message, cause) {
 
-    enum class Type { CONFIG, AUTH, RATE_LIMIT, SERVER, NETWORK, BAD_REPLY, OTHER }
+    enum class Type { CONFIG, AUTH, PAYMENT, PERMISSION, NOT_FOUND, INVALID_REQUEST, TIMEOUT, RATE_LIMIT, UNAVAILABLE, SERVER, NETWORK, BAD_REPLY, OTHER }
 
     /** Whether trying the fallback profile can help. */
-    val fallbackHelps: Boolean get() = type != Type.CONFIG && type != Type.BAD_REPLY
+    val fallbackHelps: Boolean get() = type !in setOf(Type.CONFIG, Type.BAD_REPLY, Type.AUTH, Type.PERMISSION)
 }
 // KMK <--

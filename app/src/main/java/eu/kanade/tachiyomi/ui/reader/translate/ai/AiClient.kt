@@ -30,7 +30,12 @@ class AiClient(baseClient: OkHttpClient) {
             try {
                 return execute(profile, call)
             } catch (e: AiException) {
-                val retryable = e.type == AiException.Type.RATE_LIMIT || e.type == AiException.Type.SERVER
+                val retryable = e.type in setOf(
+                    AiException.Type.RATE_LIMIT,
+                    AiException.Type.SERVER,
+                    AiException.Type.UNAVAILABLE,
+                    AiException.Type.TIMEOUT,
+                ) || (e.type == AiException.Type.PAYMENT && e.retryAfterSeconds != null)
                 if (!retryable || attempt >= MAX_RETRIES) throw e
                 attempt++
                 val wait = (e.retryAfterSeconds ?: (2L shl attempt)).coerceIn(1L, MAX_WAIT_SECONDS)
@@ -40,15 +45,15 @@ class AiClient(baseClient: OkHttpClient) {
     }
 
     private suspend fun execute(profile: AiProfile, call: HttpCall): ChatReply {
-        val request = Request.Builder()
-            .url(call.url)
-            .apply { call.headers.forEach { (k, v) -> header(k, v) } }
-            .post(call.body.toRequestBody(JSON))
-            .build()
         val response = try {
+            val request = Request.Builder()
+                .url(call.url)
+                .apply { call.headers.forEach { (k, v) -> header(k, v) } }
+                .post(call.body.toRequestBody(JSON))
+                .build()
             client.newCall(request).await()
         } catch (e: IllegalArgumentException) {
-            throw AiException(AiException.Type.CONFIG, "The base URL is not valid", cause = e)
+            throw AiException(AiException.Type.CONFIG, "Invalid API URL: " + (e.message ?: "check the Base URL"), cause = e)
         } catch (e: IOException) {
             throw AiException(AiException.Type.NETWORK, "Network error: ${e.message ?: e.javaClass.simpleName}", cause = e)
         }

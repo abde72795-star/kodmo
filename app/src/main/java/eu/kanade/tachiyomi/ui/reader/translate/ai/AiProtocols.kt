@@ -165,6 +165,11 @@ object AiProtocols {
         } catch (e: Exception) {
             throw AiException(AiException.Type.BAD_REPLY, "The provider reply is not valid JSON", cause = e)
         }
+        val embeddedError = root["error"] as? JsonObject
+        if (embeddedError != null) {
+            val embeddedCode = (embeddedError["code"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 500
+            throw errorFor(embeddedCode, body, null)
+        }
         return when (protocol) {
             AiProtocol.OPENAI -> {
                 val text = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
@@ -213,24 +218,58 @@ object AiProtocols {
 
     private fun JsonObject?.long(name: String): Long = this?.get(name)?.jsonPrimitive?.longOrNull ?: 0L
 
-    /** Maps an HTTP failure to a user readable error, using the provider message when there is one. */
+    /**
+     * Converts provider errors without labelling every non-success response as an expired key.
+     * Preserve the provider's explanation so model, billing, permission and routing problems remain
+     * distinguishable in the UI.
+     */
     fun errorFor(code: Int, body: String, retryAfter: Long?): AiException {
-        val detail = runCatching {
-            val error = Json.parseToJsonElement(body).jsonObject["error"]
-            when (error) {
-                is JsonObject -> error["message"]?.jsonPrimitive?.contentOrNull
-                is JsonPrimitive -> error.contentOrNull
-                else -> null
-            }
-        }.getOrNull()?.take(200)
-        val suffix = detail?.let { ": $it" }.orEmpty()
-        return when (code) {
-            401, 403 -> AiException(AiException.Type.AUTH, "Invalid API key or no access (HTTP $code)$suffix")
-            404 -> AiException(AiException.Type.CONFIG, "Model or address not found (HTTP 404)$suffix")
-            429 -> AiException(AiException.Type.RATE_LIMIT, "Rate limit or quota exceeded (HTTP 429)$suffix", retryAfter)
-            in 500..599 -> AiException(AiException.Type.SERVER, "Provider server error (HTTP $code)$suffix", retryAfter)
-            else -> AiException(AiException.Type.OTHER, "Provider error (HTTP $code)$suffix")
+        val root = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
+        val error = root?.get("error") as? JsonObject
+        val metadata = error?.get("metadata") as? JsonObject
+        val detail = (error?.get("message") as? JsonPrimitive)?.contentOrNull
+            ?: (root?.get("message") as? JsonPrimitive)?.contentOrNull
+            ?: body.trim().takeIf { it.isNotBlank() && !it.startsWith("{") }
+        val errorType = (metadata?.get("error_type") as? JsonPrimitive)?.contentOrNull
+            ?: (error?.get("type") as? JsonPrimitive)?.contentOrNull
+        val providerCode = (metadata?.get("provider_code") as? JsonPrimitive)?.contentOrNull
+        val metadataReason = (metadata?.get("reason") as? JsonPrimitive)?.contentOrNull
+        val suffix = buildList {
+            detail?.take(400)?.let { add(it) }
+            errorType?.takeIf { it.isNotBlank() }?.let { add("type=$it") }
+            providerCode?.takeIf { it.isNotBlank() }?.let { add("provider_code=$it") }
+        }.joinToString(" · ").take(600).let { if (it.isBlank()) "" else ": $it" }
+
+        val type = when (code) {
+            400, 422, 413 -> AiException.Type.INVALID_REQUEST
+            401 -> AiException.Type.AUTH
+            402 -> AiException.Type.PAYMENT
+            403 -> AiException.Type.PERMISSION
+            404 -> AiException.Type.NOT_FOUND
+            408, 504, 524 -> AiException.Type.TIMEOUT
+            429 -> AiException.Type.RATE_LIMIT
+            502, 503, 529 -> AiException.Type.UNAVAILABLE
+            in 500..599 -> AiException.Type.SERVER
+            else -> AiException.Type.OTHER
         }
+        val message = when (code) {
+            400, 422 -> "Invalid request or unsupported model parameters (HTTP $code)$suffix"
+            401 -> "API authentication failed: key missing, invalid, disabled or revoked (HTTP 401)$suffix"
+            402 -> if (metadataReason == "in_flight_budget_exhausted") {
+                "OpenRouter has too many paid requests in progress; wait and retry (HTTP 402)$suffix"
+            } else {
+                "Insufficient credits or API key spending limit (HTTP 402)$suffix"
+            }
+            403 -> "Access denied: permissions, model access or safety rules (HTTP 403)$suffix"
+            404 -> "Model, endpoint or route not found (HTTP 404)$suffix"
+            408, 504, 524 -> "The provider request timed out (HTTP $code)$suffix"
+            413 -> "The request or image is too large (HTTP 413)$suffix"
+            429 -> "Rate limit reached; wait before retrying (HTTP 429)$suffix"
+            502 -> "The selected model provider failed or returned an invalid response (HTTP 502)$suffix"
+            503 -> "No available provider can serve this model right now (HTTP 503)$suffix"
+            529 -> "The model provider is overloaded (HTTP 529)$suffix"
+            in 500..599 -> "Provider server error (HTTP $code)$suffix"
+            else -> "Provider request failed (HTTP $code)$suffix"
+        }
+        return AiException(type, message, retryAfter)
     }
-}
-// KMK <--

@@ -219,6 +219,44 @@ class PageTranslationLogicTest {
     }
 
     @Test
+    fun `provider errors distinguish key billing permission and model failures`() {
+        val invalidKey = AiProtocols.errorFor(401, """{"error":{"message":"Key is disabled"}}""", null)
+        invalidKey.type shouldBe AiException.Type.AUTH
+        invalidKey.message.contains("Key is disabled") shouldBe true
+
+        val billing = AiProtocols.errorFor(402, """{"error":{"message":"Insufficient credits"}}""", null)
+        billing.type shouldBe AiException.Type.PAYMENT
+        billing.message.contains("Insufficient credits") shouldBe true
+
+        val permission = AiProtocols.errorFor(403, """{"error":{"message":"Model access denied"}}""", null)
+        permission.type shouldBe AiException.Type.PERMISSION
+        permission.message.contains("Model access denied") shouldBe true
+
+        val missingModel = AiProtocols.errorFor(404, """{"error":{"message":"No endpoints found"}}""", null)
+        missingModel.type shouldBe AiException.Type.NOT_FOUND
+        missingModel.message.contains("No endpoints found") shouldBe true
+
+        val rateLimit = AiProtocols.errorFor(429, """{"error":{"message":"Too many requests"}}""", 7)
+        rateLimit.type shouldBe AiException.Type.RATE_LIMIT
+        rateLimit.retryAfterSeconds shouldBe 7L
+
+        val unavailable = AiProtocols.errorFor(503, """{"error":{"message":"No provider available"}}""", null)
+        unavailable.type shouldBe AiException.Type.UNAVAILABLE
+    }
+
+    @Test
+    fun `openai compatible success status with embedded provider error is not treated as a reply`() {
+        val error = shouldThrow<AiException> {
+            AiProtocols.parseReply(
+                AiProviderKind.OPENROUTER.protocol,
+                """{"error":{"code":402,"message":"Insufficient credits"}}""",
+            )
+        }
+        error.type shouldBe AiException.Type.PAYMENT
+        error.message.contains("Insufficient credits") shouldBe true
+    }
+
+    @Test
     fun `custom profile uses its own base url and model`() {
         val custom = AiProfile(id = "c", name = "mine", kind = AiProviderKind.CUSTOM.id, baseUrl = "http://localhost:1234/v1/", model = "my-model")
         val call = AiProtocols.buildCall(custom, "k", ChatMessage("s", "u"), false)

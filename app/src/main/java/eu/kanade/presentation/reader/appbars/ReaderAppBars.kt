@@ -102,6 +102,7 @@ fun ReaderAppBars(
     onClickChapterList: () -> Unit,
     onClickPageLayout: () -> Unit,
     onClickShiftPage: () -> Unit,
+    onClickTranslate: () -> Unit,
     // SY <--
 ) {
     val isRtl = viewer is R2LPagerViewer
@@ -291,6 +292,7 @@ fun ReaderAppBars(
                     onClickShare = onShare,
                     onClickPageLayout = onClickPageLayout,
                     onClickShiftPage = onClickShiftPage,
+                    onClickTranslate = onClickTranslate,
                     // SY <--
                 )
             }

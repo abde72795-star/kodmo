@@ -17,7 +17,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.View
 import android.view.View.LAYER_TYPE_HARDWARE
 import android.view.WindowManager
@@ -99,7 +98,6 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
-import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
 import eu.kanade.tachiyomi.ui.reader.translate.ui.TranslationWindow
 import eu.kanade.tachiyomi.ui.reader.translate.ui.TranslationWindowState
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
@@ -173,7 +171,6 @@ class ReaderActivity : BaseActivity() {
 
     // KMK -->
     val themeCoverBased = Injekt.get<UiPreferences>().themeCoverBased().get()
-    private val translationPreferences = Injekt.get<TranslationPreferences>()
     // KMK <--
 
     // AM (CONNECTIONS) -->
@@ -354,9 +351,7 @@ class ReaderActivity : BaseActivity() {
                 ContentOverlay(state = state)
 
                 // KMK -->
-                if (translationPreferences.enabled().collectAsState().value) {
-                    TranslationWindow()
-                }
+                TranslationWindow()
                 // KMK <--
 
                 AppBars(state = state)
@@ -600,15 +595,6 @@ class ReaderActivity : BaseActivity() {
         }
     }
 
-    // KMK -->
-    /** Only observes touches for the floating translation window; the reader still gets every event. */
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (translationPreferences.enabled().get() && translationPreferences.popupEnabled().get()) {
-            TranslationWindowState.onTouch(ev, android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat())
-        }
-        return super.dispatchTouchEvent(ev)
-    }
-    // KMK <--
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_N) {
@@ -776,6 +762,7 @@ class ReaderActivity : BaseActivity() {
                 }
             },
             onClickShiftPage = ::shiftDoublePages,
+            onClickTranslate = { TranslationWindowState.expanded.value = true },
             // SY <--
         )
     }
