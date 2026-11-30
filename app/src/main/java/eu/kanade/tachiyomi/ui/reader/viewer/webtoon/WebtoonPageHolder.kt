@@ -96,6 +96,7 @@ class WebtoonPageHolder(
 
     /** Re-renders the page when page translation is switched on or off. */
     private var translationToggleJob: Job? = null
+    private var imageGeneration = 0
     // KMK <--
 
     init {
@@ -111,12 +112,14 @@ class WebtoonPageHolder(
      */
     fun bind(page: ReaderPage) {
         this.page = page
+        imageGeneration++
         loadJob?.cancel()
         loadJob = scope.launch { loadPageAndProcessStatus() }
         // KMK -->
         translationToggleJob?.cancel()
         translationToggleJob = scope.launch {
-            translationPreferences.reloadSignal(textStylePreferences.changes()).drop(1).collect {
+            translationPreferences.reloadSignal(textStylePreferences.changes()).drop(1).collectLatest {
+                imageGeneration++
                 if (page.status == Page.State.Ready) setImage()
             }
         }
@@ -215,6 +218,7 @@ class WebtoonPageHolder(
      * Called when the page is ready.
      */
     private suspend fun setImage() {
+        val generation = ++imageGeneration
         progressIndicator.setProgress(0)
 
         val streamFn = page?.stream ?: return
@@ -240,7 +244,7 @@ class WebtoonPageHolder(
             }
             if (!isAnimated && translationPreferences.enabled().get()) {
                 val translated = PageTranslationService.translateBytes(sourceBytes)?.let { Buffer().write(it) }
-                if (translated != null) {
+                if (translated != null && generation == imageGeneration && translationPreferences.enabled().get()) {
                     withUIContext {
                         frame.setImage(translated, false, config)
                         removeErrorLayout()
