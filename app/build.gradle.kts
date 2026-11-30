@@ -2,8 +2,6 @@ import mihon.buildlogic.Config
 import mihon.buildlogic.getBuildTime
 import mihon.buildlogic.getCommitCount
 import mihon.buildlogic.getGitSha
-import java.net.URL
-import java.security.MessageDigest
 
 plugins {
     id("mihon.android.application")
@@ -184,50 +182,6 @@ android {
     }
 }
 
-val downloadPaddleOcrModels = tasks.register("downloadPaddleOcrModels") {
-    val modelDir = layout.projectDirectory.dir("src/main/assets/paddle/models")
-    outputs.files(
-        modelDir.file("det/inference.onnx"),
-        modelDir.file("rec/inference.onnx"),
-        modelDir.file("rec/inference.yml"),
-    )
-    doLast {
-        val models = listOf(
-            Triple(
-                "det/inference.onnx",
-                "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/2ba1506c0380b8f0b03dd142459aac66d4421f6c/inference.onnx",
-                "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8",
-            ),
-            Triple(
-                "rec/inference.onnx",
-                "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/2612ab37152ae0a677521bae4e1e3d4fb4cf7c30/inference.onnx",
-                "9ef676d6ed3c88256a2d92c640c44f25b0c40947e111b14b8be8f594091563e6",
-            ),
-            Triple(
-                "rec/inference.yml",
-                "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/2612ab37152ae0a677521bae4e1e3d4fb4cf7c30/inference.yml",
-                "66170210bad538e83fff3c4a3867e547d6bf20b50d64b20347c4b913f3034ea1",
-            ),
-        )
-        models.forEach { (relativePath, url, expectedSha256) ->
-            val output = modelDir.file(relativePath).asFile
-            output.parentFile.mkdirs()
-            fun sha256(file: java.io.File): String =
-                MessageDigest.getInstance("SHA-256")
-                    .digest(file.readBytes())
-                    .joinToString("") { "%02x".format(it) }
-            if (!output.exists() || sha256(output) != expectedSha256) {
-                URL(url).openStream().use { input ->
-                    output.outputStream().use { destination -> input.copyTo(destination) }
-                }
-            }
-            check(sha256(output) == expectedSha256) {
-                "PaddleOCR model checksum mismatch: $relativePath"
-            }
-        }
-    }
-}
-tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(downloadPaddleOcrModels)
 }
 
