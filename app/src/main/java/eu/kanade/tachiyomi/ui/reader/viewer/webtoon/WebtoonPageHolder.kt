@@ -250,18 +250,6 @@ class WebtoonPageHolder(
                         removeErrorLayout()
                     }
                 }
-                // Prepare already-downloaded nearby pages without delaying the page on screen.
-                scope.launchIO {
-                    val current = page ?: return@launchIO
-                    val nextPages = current.chapter.pages.orEmpty()
-                        .asSequence()
-                        .filter { it.index > current.index && it.status == Page.State.Ready }
-                        .take(2)
-                    for (next in nextPages) {
-                        val input = runCatching { next.stream?.invoke() }.getOrNull() ?: continue
-                        PageTranslationService.prefetch(input)
-                    }
-                }
             }
         } catch (e: CancellationException) {
             throw e
