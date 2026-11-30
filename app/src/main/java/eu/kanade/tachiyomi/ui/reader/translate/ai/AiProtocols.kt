@@ -234,13 +234,23 @@ object AiProtocols {
             ?: (error?.get("type") as? JsonPrimitive)?.contentOrNull
         val providerCode = (metadata?.get("provider_code") as? JsonPrimitive)?.contentOrNull
         val metadataReason = (metadata?.get("reason") as? JsonPrimitive)?.contentOrNull
+        val providerStatus = (error?.get("status") as? JsonPrimitive)?.contentOrNull
+        val looksLikeInvalidGoogleKey = code == 400 && (
+            providerStatus == "UNAUTHENTICATED" ||
+                detail?.contains("API key not valid", ignoreCase = true) == true ||
+                detail?.contains("invalid API key", ignoreCase = true) == true ||
+                metadataReason == "API_KEY_INVALID"
+            )
         val suffix = buildList {
             detail?.take(400)?.let { add(it) }
             errorType?.takeIf { it.isNotBlank() }?.let { add("type=$it") }
             providerCode?.takeIf { it.isNotBlank() }?.let { add("provider_code=$it") }
+            providerStatus?.takeIf { it.isNotBlank() }?.let { add("status=$it") }
         }.joinToString(" · ").take(600).let { if (it.isBlank()) "" else ": $it" }
 
-        val type = when (code) {
+        val type = when {
+            looksLikeInvalidGoogleKey -> AiException.Type.AUTH
+            else -> when (code) {
             400, 422, 413 -> AiException.Type.INVALID_REQUEST
             401 -> AiException.Type.AUTH
             402 -> AiException.Type.PAYMENT
@@ -251,8 +261,11 @@ object AiProtocols {
             502, 503, 529 -> AiException.Type.UNAVAILABLE
             in 500..599 -> AiException.Type.SERVER
             else -> AiException.Type.OTHER
+            }
         }
-        val message = when (code) {
+        val message = if (looksLikeInvalidGoogleKey) {
+            "Google Gemini rejected this API key; check that the key is active and its API restrictions allow Generative Language API (HTTP 400)$suffix"
+        } else when (code) {
             400, 422 -> "Invalid request or unsupported model parameters (HTTP $code)$suffix"
             401 -> "API authentication failed: key missing, invalid, disabled or revoked (HTTP 401)$suffix"
             402 -> if (metadataReason == "in_flight_budget_exhausted") {

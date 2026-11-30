@@ -245,6 +245,17 @@ class PageTranslationLogicTest {
     }
 
     @Test
+    fun `gemini invalid api key returned as HTTP 400 is classified as authentication`() {
+        val error = AiProtocols.errorFor(
+            400,
+            """{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}""",
+            null,
+        )
+        error.type shouldBe AiException.Type.AUTH
+        error.message.contains("Google Gemini rejected this API key") shouldBe true
+    }
+
+    @Test
     fun `openai compatible success status with embedded provider error is not treated as a reply`() {
         val error = shouldThrow<AiException> {
             AiProtocols.parseReply(
