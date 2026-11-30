@@ -28,7 +28,7 @@ internal class DirectoryPageLoader(val file: UniFile) : PageLoader() {
             .orEmpty()
         // Warm the first pages in the background so offline chapters can open with cached translations.
         pages.take(3).forEach { page ->
-            page.stream?.invoke()?.use { PageTranslationService.prefetch(it.readBytes()) }
+            page.stream?.invoke()?.let(PageTranslationService::prefetch)
         }
         return pages
     }
