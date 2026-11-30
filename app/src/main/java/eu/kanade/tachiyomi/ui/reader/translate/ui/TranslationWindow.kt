@@ -205,6 +205,13 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
                 options = engineNames.toList(),
                 onPick = { prefs.engine().set(it) },
             )
+            if (engine == TranslationEngine.MYMEMORY.id) {
+                Text(
+                    "MyMemory has a small free daily character quota and a short per-request limit. If the service rejects a request, switch to Google Translate.",
+                    color = Color.LightGray,
+                    fontSize = 12.sp,
+                )
+            }
 
             val online = engine != TranslationEngine.AI.id
 
