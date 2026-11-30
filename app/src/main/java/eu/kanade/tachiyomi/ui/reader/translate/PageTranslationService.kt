@@ -33,6 +33,7 @@ import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.injectLazy
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.min
@@ -131,6 +132,23 @@ object PageTranslationService {
             }
         }
     }
+
+    fun prefetch(stream: InputStream) {
+        if (!preferences.enabled().get()) {
+            stream.close()
+            return
+        }
+        prefetchScope.launch {
+            try {
+                stream.use { prefetch(it.readBytes()) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logcat(LogPriority.WARN, e) { "Could not read a page for translation prefetch" }
+            }
+        }
+    }
+
 
     /** OCR and drawing are memory heavy: one page at a time. */
     private val gate = Semaphore(1)
