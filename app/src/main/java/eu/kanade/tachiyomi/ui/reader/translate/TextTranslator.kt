@@ -40,13 +40,13 @@ class TextTranslator(
 
     /** Everything that changes the translated text, for the cache key. Never contains the API key. */
     fun signature(): String {
-        if (online()) return "google|e${preferences.epoch().get()}"
+        if (online()) return "google|b${preferences.batchSize().get()}|e${preferences.epoch().get()}"
         val profile = store.defaultProfile() ?: return "none"
         val vision = preferences.visionEnabled().get() && profile.supportsVision
         val model = if (vision) profile.effectiveVisionModel else profile.effectiveModel
         val dummy = TranslateRequest(emptyList(), preferences.sourceLanguage().get(), preferences.targetLanguage().get(), null)
         val prompt = LlmPrompt.system(options(profile, dummy, vision))
-        return listOf(profile.id, profile.kind, profile.effectiveBaseUrl, model, vision, prompt.hashCode()).joinToString("|") +
+        return listOf(profile.id, profile.kind, profile.effectiveBaseUrl, model, vision, prompt.hashCode(), "b${preferences.batchSize().get()}").joinToString("|") +
             "|e${preferences.epoch().get()}"
     }
 
