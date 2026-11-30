@@ -47,7 +47,12 @@ object AiProtocols {
                 body = openAiBody(model, message, image),
             )
             AiProtocol.GEMINI -> HttpCall(
-                url = if (base.contains(":generateContent")) base else "$base/models/$model:generateContent",
+                url = if (base.contains(":generateContent")) {
+                    base
+                } else {
+                    // The OpenAI-compatible address of Gemini ends with /openai: use the native one instead.
+                    "${base.removeSuffix("/openai")}/models/$model:generateContent"
+                },
                 headers = mapOf("x-goog-api-key" to apiKey),
                 body = geminiBody(message, image),
             )

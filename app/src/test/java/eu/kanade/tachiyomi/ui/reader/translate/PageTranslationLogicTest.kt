@@ -149,6 +149,15 @@ class PageTranslationLogicTest {
         AiProtocols.buildCall(plain, "k", ChatMessage("s", "u"), false).url shouldBe
             "https://generativelanguage.googleapis.com/v1beta/models/my-model:generateContent"
         AiProfile(id = "d", name = "d", kind = AiProviderKind.DEEPSEEK.id).supportsVision shouldBe false
+        val openAiAddress = AiProfile(
+            id = "g",
+            name = "g",
+            kind = AiProviderKind.GEMINI.id,
+            baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
+            model = "gemini-3.8-flash",
+        )
+        AiProtocols.buildCall(openAiAddress, "k", ChatMessage("s", "u"), false).url shouldBe
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
     }
 
     @Test
