@@ -286,6 +286,43 @@ class PageTranslationLogicTest {
     }
 
     @Test
+    fun `Microsoft Bing refreshes its page token and maps grouped OCR text`() = runBlocking {
+        var pageRequests = 0
+        var translationRequests = 0
+        var cookie = ""
+        var form = ""
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val request = chain.request()
+                if (request.method == "GET") {
+                    pageRequests++
+                    respond(
+                        request,
+                        200,
+                        """<script>IG:"ig-test"; params_AbusePreventionHelper = [1234567890123,"token-test",3600000];</script><div data-iid="translator.5028"></div>""",
+                    ).newBuilder().header("Set-Cookie", "MUID=muid-test; Path=/;").build()
+                } else {
+                    translationRequests++
+                    cookie = request.header("Cookie").orEmpty()
+                    form = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+                    val payload = "first line\nZXQKOMIKKU0QXZ\nsecond line\nZXQKOMIKKU1QXZ"
+                    val encoded = JsonPrimitive(payload).toString()
+                    respond(request, 200, """[{"translations":[{"text":$encoded}],"detectedLanguage":{"language":"ja"}}]""")
+                }
+            })
+            .build()
+
+        BingWebTranslator(client).translate(listOf("first line", "second line"), "ja", "en") shouldBe
+            listOf("first line", "second line")
+        pageRequests shouldBe 1
+        translationRequests shouldBe 1
+        cookie shouldBe "MUID=muid-test"
+        form.contains("fromLang=ja") shouldBe true
+        form.contains("to=en") shouldBe true
+        form.contains("token=token-test") shouldBe true
+    }
+
+    @Test
     fun `Claude profile defaults to the current Sonnet model`() {
         AiProviderKind.CLAUDE.defaultModel shouldBe "claude-sonnet-4-6"
         AiProviderKind.CLAUDE.protocol shouldBe eu.kanade.tachiyomi.ui.reader.translate.ai.AiProtocol.CLAUDE
