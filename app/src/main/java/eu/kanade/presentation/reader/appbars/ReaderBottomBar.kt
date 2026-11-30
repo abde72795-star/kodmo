@@ -32,6 +32,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.translate.PageTranslationService
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
+import eu.kanade.tachiyomi.ui.reader.translate.ui.TranslationWindowState
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.ImmutableSet
 import tachiyomi.i18n.MR
@@ -230,7 +231,7 @@ private fun TranslateButton(iconColor: Color) {
         }
     }
 
-    IconButton(onClick = { preferences.enabled().set(!enabled) }) {
+    IconButton(onClick = { TranslationWindowState.expanded.value = true }) {
         val current = status
         when {
             enabled && current is PageTranslationService.Status.Working -> CircularProgressIndicator(
