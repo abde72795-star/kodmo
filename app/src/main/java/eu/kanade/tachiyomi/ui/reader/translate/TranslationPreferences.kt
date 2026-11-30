@@ -127,6 +127,7 @@ enum class TranslationEngine(val id: String) {
     YANDEX("yandex"),
     REVERSO("reverso"),
     MICROSOFT("microsoft"),
+    DEEPL_WEB("deepl-web"),
 }
 
 enum class OcrEngineMode(val id: String) {
