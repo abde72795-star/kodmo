@@ -51,7 +51,7 @@ class TranslationPreferences(
     /** Delay between consecutive translation batches, independent from batch size. */
     fun translationSpeed() = preferenceStore.getInt("pref_page_translation_speed", 1)
     /** Pretranslate downloaded chapter pages in the background so they are ready offline. */
-    fun pretranslateDownloads() = preferenceStore.getBoolean("pref_page_translation_pretranslate_downloads", true)
+    fun pretranslateDownloads() = preferenceStore.getBoolean("pref_page_translation_pretranslate_downloads", false)
 
     /** Bumped by "translate again" so that cached results are skipped. */
     fun epoch() = preferenceStore.getInt(Preference.appStateKey("page_translation_epoch"), 0)
