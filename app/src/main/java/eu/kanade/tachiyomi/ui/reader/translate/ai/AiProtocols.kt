@@ -267,24 +267,26 @@ object AiProtocols {
         }
         val message = if (looksLikeInvalidGoogleKey) {
             "Google Gemini rejected this API key; check that the key is active and its API restrictions allow Generative Language API (HTTP 400)$suffix"
-        } else when (code) {
-            400, 422 -> "Invalid request or unsupported model parameters (HTTP $code)$suffix"
-            401 -> "API authentication failed: key missing, invalid, disabled or revoked (HTTP 401)$suffix"
-            402 -> if (metadataReason == "in_flight_budget_exhausted") {
-                "OpenRouter has too many paid requests in progress; wait and retry (HTTP 402)$suffix"
-            } else {
-                "Insufficient credits or API key spending limit (HTTP 402)$suffix"
+        } else {
+            when (code) {
+                400, 422 -> "Invalid request or unsupported model parameters (HTTP $code)$suffix"
+                401 -> "API authentication failed: key missing, invalid, disabled or revoked (HTTP 401)$suffix"
+                402 -> if (metadataReason == "in_flight_budget_exhausted") {
+                    "OpenRouter has too many paid requests in progress; wait and retry (HTTP 402)$suffix"
+                } else {
+                    "Insufficient credits or API key spending limit (HTTP 402)$suffix"
+                }
+                403 -> "Access denied: permissions, model access or safety rules (HTTP 403)$suffix"
+                404 -> "Model, endpoint or route not found (HTTP 404)$suffix"
+                408, 504, 524 -> "The provider request timed out (HTTP $code)$suffix"
+                413 -> "The request or image is too large (HTTP 413)$suffix"
+                429 -> "Rate limit reached; wait before retrying (HTTP 429)$suffix"
+                502 -> "The selected model provider failed or returned an invalid response (HTTP 502)$suffix"
+                503 -> "No available provider can serve this model right now (HTTP 503)$suffix"
+                529 -> "The model provider is overloaded (HTTP 529)$suffix"
+                in 500..599 -> "Provider server error (HTTP $code)$suffix"
+                else -> "Provider request failed (HTTP $code)$suffix"
             }
-            403 -> "Access denied: permissions, model access or safety rules (HTTP 403)$suffix"
-            404 -> "Model, endpoint or route not found (HTTP 404)$suffix"
-            408, 504, 524 -> "The provider request timed out (HTTP $code)$suffix"
-            413 -> "The request or image is too large (HTTP 413)$suffix"
-            429 -> "Rate limit reached; wait before retrying (HTTP 429)$suffix"
-            502 -> "The selected model provider failed or returned an invalid response (HTTP 502)$suffix"
-            503 -> "No available provider can serve this model right now (HTTP 503)$suffix"
-            529 -> "The model provider is overloaded (HTTP 529)$suffix"
-            in 500..599 -> "Provider server error (HTTP $code)$suffix"
-            else -> "Provider request failed (HTTP $code)$suffix"
         }
         return AiException(type, message, retryAfter)
     }
