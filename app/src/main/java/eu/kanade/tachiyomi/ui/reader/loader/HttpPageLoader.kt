@@ -229,7 +229,7 @@ internal class HttpPageLoader(
             page.stream = { chapterCache.getImageFile(imageUrl).inputStream() }
             page.status = Page.State.Ready
             if (translationPreferences.enabled().get()) {
-                PageTranslationService.prefetch(chapterCache.getImageFile(imageUrl).readBytes())
+                PageTranslationService.prefetch(chapterCache.getImageFile(imageUrl).inputStream())
             }
         } catch (e: Throwable) {
             page.status = Page.State.Error(e)
