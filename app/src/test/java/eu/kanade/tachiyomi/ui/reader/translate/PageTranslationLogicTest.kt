@@ -224,6 +224,7 @@ class PageTranslationLogicTest {
         openRouter.effectiveModel shouldBe "google/gemma-4-31b-it:free"
         openRouter.effectiveVisionModel shouldBe "google/gemma-4-31b-it:free"
     }
+
     @Test
     fun `provider errors distinguish key billing permission and model failures`() {
         val invalidKey = AiProtocols.errorFor(401, """{"error":{"message":"Key is disabled"}}""", null)
