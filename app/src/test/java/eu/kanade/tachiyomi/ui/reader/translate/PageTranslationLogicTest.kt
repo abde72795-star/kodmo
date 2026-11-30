@@ -209,6 +209,46 @@ class PageTranslationLogicTest {
     }
 
     @Test
+    fun `Yandex web groups OCR segments into one request and restores order`() = runBlocking {
+        var requests = 0
+        var sentBody = ""
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                requests++
+                sentBody = Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
+                val encoded = JsonPrimitive("first line\nZXQKOMIKKU0QXZ\nsecond line\nZXQKOMIKKU1QXZ").toString()
+                respond(chain.request(), 200, """[{"text":$encoded,"from":"ja","to":"en"}]""")
+            })
+            .build()
+
+        GoogleWebTranslator(client).translateYandex(listOf("first line", "second line"), "ja", "en") shouldBe
+            listOf("first line", "second line")
+        requests shouldBe 1
+        sentBody.contains("brandID=int") shouldBe true
+        sentBody.contains("statLang=en") shouldBe true
+    }
+
+    @Test
+    fun `Reverso web groups OCR segments and sends the explicit language direction`() = runBlocking {
+        var requests = 0
+        var sentBody = ""
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                requests++
+                sentBody = Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
+                val payload = "first line\nZXQKOMIKKU0QXZ\nsecond line\nZXQKOMIKKU1QXZ"
+                val encoded = JsonPrimitive(payload).toString()
+                respond(chain.request(), 200, """{"success":true,"error":false,"translation":$encoded}""")
+            })
+            .build()
+
+        GoogleWebTranslator(client).translateReverso(listOf("first line", "second line"), "ja", "en") shouldBe
+            listOf("first line", "second line")
+        requests shouldBe 1
+        sentBody.contains("\"direction\":\"ja-en\"") shouldBe true
+    }
+
+    @Test
     fun `Claude profile defaults to the current Sonnet model`() {
         AiProviderKind.CLAUDE.defaultModel shouldBe "claude-sonnet-4-6"
         AiProviderKind.CLAUDE.protocol shouldBe eu.kanade.tachiyomi.ui.reader.translate.ai.AiProtocol.CLAUDE
