@@ -35,7 +35,7 @@ class AiClient(baseClient: OkHttpClient) {
                     AiException.Type.SERVER,
                     AiException.Type.UNAVAILABLE,
                     AiException.Type.TIMEOUT,
-                ) || (e.type == AiException.Type.PAYMENT && e.retryAfterSeconds != null && e.message.contains("too many paid requests in progress", ignoreCase = true))
+                ) || (e.type == AiException.Type.PAYMENT && e.retryAfterSeconds != null && e.message?.contains("too many paid requests in progress", ignoreCase = true) == true)
                 if (!retryable || attempt >= MAX_RETRIES) throw e
                 attempt++
                 val wait = (e.retryAfterSeconds ?: (2L shl attempt)).coerceIn(1L, MAX_WAIT_SECONDS)
