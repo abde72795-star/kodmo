@@ -8,11 +8,15 @@ import android.os.Build
 import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore
 import eu.kanade.tachiyomi.ui.reader.translate.font.FontStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -29,6 +33,7 @@ import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.injectLazy
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.min
 
@@ -106,6 +111,26 @@ object PageTranslationService {
     val status: StateFlow<Status> = _status
 
     private val running = MutableStateFlow(0)
+
+    private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val prefetching = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Translate already-downloaded pages before the reader reaches them.
+     * The queue is deliberately bounded so aggressive source preloading cannot fill memory.
+     */
+    fun prefetch(bytes: ByteArray) {
+        if (!preferences.enabled().get() || bytes.isEmpty() || prefetching.size >= MAX_PREFETCH_PAGES) return
+        val key = TranslatedPageCache.sha256(bytes)
+        if (!prefetching.add(key)) return
+        prefetchScope.launch {
+            try {
+                translateBytes(bytes)
+            } finally {
+                prefetching.remove(key)
+            }
+        }
+    }
 
     /** OCR and drawing are memory heavy: one page at a time. */
     private val gate = Semaphore(1)
@@ -378,7 +403,7 @@ object PageTranslationService {
         return out.toByteArray()
     }
 
-    private const val MAX_PIXELS = 40_000_000L
+    private const val MAX_PREFETCH_PAGES = 3\n    private const val MAX_PIXELS = 40_000_000L
     private const val BLOCKS_CACHE_BYTES = 32L * 1024 * 1024
     private const val MIN_RETRY_WIDTH = 600
     private const val MIN_BATCH = 4
