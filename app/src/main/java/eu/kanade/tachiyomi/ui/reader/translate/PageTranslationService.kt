@@ -126,7 +126,7 @@ object PageTranslationService {
         if (!prefetching.add(key)) return
         prefetchScope.launch {
             try {
-                translateBytes(bytes)
+                translateBytes(bytes, publishStatus = false)
             } finally {
                 prefetching.remove(key)
             }
@@ -162,29 +162,34 @@ object PageTranslationService {
         return translateBytes(bytes)?.let { Buffer().write(it) }
     }
 
-    suspend fun translateBytes(bytes: ByteArray): ByteArray? {
-        running.update { it + 1 }
-        _status.value = Status.Working(running.value)
+    suspend fun translateBytes(bytes: ByteArray): ByteArray? = translateBytes(bytes, publishStatus = true)
+
+    private suspend fun translateBytes(bytes: ByteArray, publishStatus: Boolean): ByteArray? {
+        if (publishStatus) {
+            running.update { it + 1 }
+            _status.value = Status.Working(running.value)
+        }
         try {
-            val result = withIOContext { run(bytes) }
-            return result
+            return withIOContext { run(bytes, publishStatus) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: PageTranslationException) {
             logcat(LogPriority.WARN, e) { "Page translation failed" }
-            _status.value = Status.Failed(e.message ?: "Translation failed")
+            if (publishStatus) _status.value = Status.Failed(e.message ?: "Translation failed")
             return null
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Page translation failed" }
-            _status.value = Status.Failed(e.message ?: e.javaClass.simpleName)
+            if (publishStatus) _status.value = Status.Failed(e.message ?: e.javaClass.simpleName)
             return null
         } finally {
-            val left = running.updateAndGet { it - 1 }
-            if (left == 0 && _status.value is Status.Working) _status.value = Status.Idle
+            if (publishStatus) {
+                val left = running.updateAndGet { it - 1 }
+                if (left == 0 && _status.value is Status.Working) _status.value = Status.Idle
+            }
         }
     }
 
-    private suspend fun run(bytes: ByteArray): ByteArray? {
+    private suspend fun run(bytes: ByteArray, publishStatus: Boolean): ByteArray? {
         val source = preferences.sourceLanguage().get()
         val target = preferences.targetLanguage().get()
         val style = textStyle.renderStyle(target, fonts)
@@ -192,7 +197,7 @@ object PageTranslationService {
         val imageHash = TranslatedPageCache.sha256(bytes)
         val pageKey = TranslatedPageCache.key(imageHash, ocr.id, source, target, signature, PageRenderer.VERSION, style)
         cache.get(pageKey)?.let {
-            _status.value = Status.Done(cached = true)
+            if (publishStatus) _status.value = Status.Done(cached = true)
             return it
         }
         // Same text, new font/colour: redraw from the stored translation without asking the provider again.
@@ -201,7 +206,7 @@ object PageTranslationService {
         return gate.withPermit {
             // Another request for this page may have finished while this one waited for the gate.
             cache.get(pageKey)?.let {
-                _status.value = Status.Done(cached = true)
+                if (publishStatus) _status.value = Status.Done(cached = true)
                 return@withPermit it
             }
             val bitmap = decode(bytes)
@@ -217,7 +222,7 @@ object PageTranslationService {
                         TranslatedBlock(Rect(it.left, it.top, it.right, it.bottom), it.original, it.translated, it.id, it.readingOrder)
                     }
                 } else {
-                    _status.value = Status.Working(running.value, Status.Stage.OCR)
+                    if (publishStatus) _status.value = Status.Working(running.value, Status.Stage.OCR)
                     val blocks = recogniseWithRetry(bitmap, source).mapIndexed { index, block ->
                         val box = block.box
                         block.copy(
@@ -226,12 +231,12 @@ object PageTranslationService {
                         )
                     }
                     if (blocks.isEmpty()) {
-                        _status.value = Status.Failed("No text found in this page")
+                        if (publishStatus) _status.value = Status.Failed("No text found in this page")
                         return@withPermit null
                     }
                     val texts = blocks.map { if (isCjk(it.text)) it.text.replace("\n", "") else it.text.replace('\n', ' ') }
-                    _status.value = Status.Working(running.value, Status.Stage.TRANSLATING)
-                    val outcome = translateAll(bitmap, blocks, texts, source, target)
+                    if (publishStatus) _status.value = Status.Working(running.value, Status.Stage.TRANSLATING)
+                    val outcome = translateAll(bitmap, blocks, texts, source, target, publishStatus)
                     usedVision = outcome.usedVision
                     profileName = outcome.profileName
                     translatedBlocks = blocks.mapIndexed { i, b ->
@@ -242,16 +247,18 @@ object PageTranslationService {
                     }
                     blocksCache.put(blocksKey, json.encodeToString(toStore).toByteArray(Charsets.UTF_8))
                 }
-                _recent.value = RecentPage(
-                    translatedBlocks.map { it.original to it.translated },
-                    profileName.ifBlank { profiles.defaultProfile()?.name.orEmpty() },
-                    usedVision,
-                )
-                _status.value = Status.Working(running.value, Status.Stage.RENDERING)
+                if (publishStatus) {
+                    _recent.value = RecentPage(
+                        translatedBlocks.map { it.original to it.translated },
+                        profileName.ifBlank { profiles.defaultProfile()?.name.orEmpty() },
+                        usedVision,
+                    )
+                }
+                if (publishStatus) _status.value = Status.Working(running.value, Status.Stage.RENDERING)
                 val rendered = PageRenderer.render(bitmap, translatedBlocks, style)
                 val out = encode(rendered)
                 cache.put(pageKey, out)
-                _status.value = Status.Done(cached = false)
+                if (publishStatus) _status.value = Status.Done(cached = false)
                 out
             } finally {
                 bitmap.recycle()
@@ -268,6 +275,7 @@ object PageTranslationService {
         texts: List<String>,
         source: String,
         target: String,
+        publishStatus: Boolean,
     ): Outcome {
         val wantsVision = preferences.visionEnabled().get() && profiles.defaultProfile()?.supportsVision == true
         // Groups of indexes sent together, with the vertical band of the page they live in (vision only).
