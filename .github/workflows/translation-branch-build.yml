@@ -6,6 +6,9 @@ on:
     paths:
       - 'app/**'
       - 'i18n-kmk/**'
+      - 'gradle/**'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
       - '.github/workflows/translation-branch-build.yml'
 
 permissions:
