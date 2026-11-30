@@ -421,7 +421,8 @@ object PageTranslationService {
         return out.toByteArray()
     }
 
-    private const val MAX_PREFETCH_PAGES = 3\n    private const val MAX_PIXELS = 40_000_000L
+    private const val MAX_PREFETCH_PAGES = 3
+    private const val MAX_PIXELS = 40_000_000L
     private const val BLOCKS_CACHE_BYTES = 32L * 1024 * 1024
     private const val MIN_RETRY_WIDTH = 600
     private const val MIN_BATCH = 4
