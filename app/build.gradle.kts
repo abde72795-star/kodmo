@@ -200,12 +200,12 @@ val downloadPaddleOcrModels = tasks.register("downloadPaddleOcrModels") {
             ),
             Triple(
                 "rec/inference.onnx",
-                "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/2612ab37152ae0a677521bae1e3d4fb4cf7c30e1/inference.onnx",
+                "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/2612ab37152ae0a677521bae4e1e3d4fb4cf7c30/inference.onnx",
                 "9ef676d6ed3c88256a2d92c640c44f25b0c40947e111b14b8be8f594091563e6",
             ),
             Triple(
                 "rec/inference.yml",
-                "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/2612ab37152ae0a677521bae1e3d4fb4cf7c30e1/inference.yml",
+                "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/2612ab37152ae0a677521bae4e1e3d4fb4cf7c30/inference.yml",
                 "66170210bad538e83fff3c4a3867e547d6bf20b50d64b20347c4b913f3034ea1",
             ),
         )
