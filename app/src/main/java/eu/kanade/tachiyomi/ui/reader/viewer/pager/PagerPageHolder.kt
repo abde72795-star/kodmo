@@ -266,6 +266,18 @@ class PagerPageHolder(
                         removeErrorLayout()
                     }
                 }
+                // Warm the next pages after the visible page has had first priority.
+                scope.launchIO {
+                    val afterIndex = maxOf(page.index, extraPage?.index ?: page.index)
+                    val nextPages = page.chapter.pages.orEmpty()
+                        .asSequence()
+                        .filter { it.index > afterIndex && it.status == Page.State.Ready }
+                        .take(2)
+                    for (next in nextPages) {
+                        val input = runCatching { next.stream?.invoke() }.getOrNull() ?: continue
+                        PageTranslationService.prefetch(input)
+                    }
+                }
             }
         } catch (e: CancellationException) {
             throw e
