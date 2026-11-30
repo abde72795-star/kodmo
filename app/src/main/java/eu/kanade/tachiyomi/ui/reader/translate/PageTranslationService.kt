@@ -134,7 +134,7 @@ object PageTranslationService {
     }
 
     fun prefetch(stream: InputStream) {
-        if (!preferences.enabled().get() || prefetching.size >= MAX_PREFETCH_PAGES) {
+        if (!preferences.enabled().get() || prefetching.size >= maxPrefetchPages()) {
             stream.close()
             return
         }
