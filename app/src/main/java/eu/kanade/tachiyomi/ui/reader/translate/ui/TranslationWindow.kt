@@ -197,7 +197,7 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
 
             val engineNames = mapOf(
                 TranslationEngine.AI.id to stringResource(KMR.strings.translate_engine_ai),
-                TranslationEngine.ONLINE.id to stringResource(KMR.strings.translate_engine_online),
+                TranslationEngine.ONLINE.id to "Google Translate · free",\n                TranslationEngine.MYMEMORY.id to "MyMemory · free quota",
             )
             Chooser(
                 label = stringResource(KMR.strings.translate_window_engine),
@@ -206,7 +206,7 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
                 onPick = { prefs.engine().set(it) },
             )
 
-            val online = engine == TranslationEngine.ONLINE.id
+            val online = engine != TranslationEngine.AI.id
 
             val batchLevel = when {
                 batchSize <= 8 -> 0
