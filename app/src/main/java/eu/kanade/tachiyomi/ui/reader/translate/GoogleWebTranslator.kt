@@ -5,7 +5,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -30,6 +32,9 @@ import java.io.IOException
  * the segment markers are checked before results are mapped back to OCR blocks.
  */
 class GoogleWebTranslator(private val client: OkHttpClient) {
+
+    private val deepLMutex = Mutex()
+    private var lastDeepLRequestAt = 0L
 
     suspend fun translate(texts: List<String>, source: String, target: String): List<String> = translateGoogle(texts, source, target)
 
@@ -72,7 +77,7 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
         var current = mutableListOf<Int>()
         var length = 0
         texts.indices.forEach { index ->
-            val size = texts[index].length + 16
+            val size = texts[index].length + 24
             if (current.isNotEmpty() && length + size > DEEPL_MAX_QUERY_CHARS) {
                 groups += current
                 current = mutableListOf()
@@ -84,17 +89,40 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
         if (current.isNotEmpty()) groups += current
 
         val output = arrayOfNulls<String>(texts.size)
-        for ((groupIndex, indexes) in groups.withIndex()) {
+        for (indexes in groups) {
+            val values = indexes.map { texts[it] }
+            val translated = if (values.size == 1 || values.all { it.isBlank() }) {
+                values.map { if (it.isBlank()) it else translateDeepLOne(it, source, target) }
+            } else {
+                val markers = values.indices.map { "ZXQKOMIKKU${it}QXZ" }
+                val payload = values.indices.joinToString("\n") { "${values[it]}\n${markers[it]}" }
+                val grouped = translateDeepLOne(payload, source, target)
+                splitMarkedReply(grouped, markers) ?: values.map { value ->
+                    if (value.isBlank()) value else translateDeepLOne(value, source, target)
+                }
+            }
+            indexes.forEachIndexed { index, original -> output[original] = translated[index] }
+        }
+        return output.mapIndexed { index, value -> value ?: texts[index] }
+    }
+
+    private suspend fun translateDeepLOne(text: String, source: String, target: String): String =
+        deepLMutex.withLock {
+            val elapsed = System.currentTimeMillis() - lastDeepLRequestAt
+            val wait = DEEPL_PAUSE_MS - elapsed
+            if (lastDeepLRequestAt > 0L && wait > 0L) delay(wait)
+
             val payload = buildJsonObject {
-                putJsonArray("text") { indexes.forEach { add(JsonPrimitive(texts[it])) } }
+                putJsonArray("text") { add(JsonPrimitive(text)) }
                 put("target_lang", deeplCode(target))
                 if (source != TranslationLanguages.AUTO) put("source_lang", deeplCode(source))
             }.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-            var translated: List<String>? = null
+
             for (attempt in 0..1) {
                 val request = Request.Builder()
                     .url(DEEPL_WEB_URL)
                     .header("Accept", "application/json")
+                    .header("Authorization", "None")
                     .post(payload)
                     .build()
                 val response = try {
@@ -103,25 +131,23 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
                     throw PageTranslationException("Could not reach DeepL web translation", e)
                 }
                 val body = response.use { it.body.string() }
+                lastDeepLRequestAt = System.currentTimeMillis()
                 if (response.code == 429 && attempt == 0) {
                     delay(DEEPL_RETRY_DELAY_MS)
                     continue
                 }
-                if (!response.isSuccessful) throw PageTranslationException("DeepL web error (HTTP ${response.code})")
+                if (!response.isSuccessful) {
+                    throw PageTranslationException("DeepL web error (HTTP ${response.code})")
+                }
                 val root = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
                     ?: throw PageTranslationException("DeepL returned an unreadable answer")
-                translated = root["translations"]?.jsonArray?.mapNotNull { item ->
-                    item.jsonObject["text"]?.jsonPrimitive?.contentOrNull
-                }?.takeIf { it.size == indexes.size }
-                    ?: throw PageTranslationException("DeepL returned an incomplete batch")
-                break
+                return@withLock root["translations"]?.jsonArray?.singleOrNull()
+                    ?.jsonObject?.get("text")?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it.isNotBlank() }
+                    ?: throw PageTranslationException("DeepL returned an empty or incomplete batch")
             }
-            val values = translated ?: throw PageTranslationException("DeepL web translation was rate-limited")
-            indexes.forEachIndexed { index, original -> output[original] = values[index] }
-            if (groupIndex < groups.lastIndex) delay(DEEPL_PAUSE_MS)
+            throw PageTranslationException("DeepL web translation was rate-limited")
         }
-        return output.mapIndexed { index, value -> value ?: texts[index] }
-    }
 
     private fun deeplCode(language: String): String = when (language) {
         "zh" -> "zh-Hans"
