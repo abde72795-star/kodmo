@@ -91,7 +91,7 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
                 if (source != TranslationLanguages.AUTO) put("source_lang", deeplCode(source))
             }.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
             var translated: List<String>? = null
-            repeat(2) { attempt ->
+            for (attempt in 0..1) {
                 val request = Request.Builder()
                     .url(DEEPL_WEB_URL)
                     .header("Accept", "application/json")
@@ -102,21 +102,19 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
                 } catch (e: IOException) {
                     throw PageTranslationException("Could not reach DeepL web translation", e)
                 }
-                response.use {
-                    val body = it.body.string()
-                    if (it.code == 429 && attempt == 0) {
-                        delay(DEEPL_RETRY_DELAY_MS)
-                        return@repeat
-                    }
-                    if (!it.isSuccessful) throw PageTranslationException("DeepL web error (HTTP ${it.code})")
-                    val root = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
-                        ?: throw PageTranslationException("DeepL returned an unreadable answer")
-                    translated = root["translations"]?.jsonArray?.mapNotNull { item ->
-                        item.jsonObject["text"]?.jsonPrimitive?.contentOrNull
-                    }?.takeIf { it.size == indexes.size }
-                        ?: throw PageTranslationException("DeepL returned an incomplete batch")
+                val body = response.use { it.body.string() }
+                if (response.code == 429 && attempt == 0) {
+                    delay(DEEPL_RETRY_DELAY_MS)
+                    continue
                 }
-                return@repeat
+                if (!response.isSuccessful) throw PageTranslationException("DeepL web error (HTTP ${response.code})")
+                val root = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    ?: throw PageTranslationException("DeepL returned an unreadable answer")
+                translated = root["translations"]?.jsonArray?.mapNotNull { item ->
+                    item.jsonObject["text"]?.jsonPrimitive?.contentOrNull
+                }?.takeIf { it.size == indexes.size }
+                    ?: throw PageTranslationException("DeepL returned an incomplete batch")
+                break
             }
             val values = translated ?: throw PageTranslationException("DeepL web translation was rate-limited")
             indexes.forEachIndexed { index, original -> output[original] = values[index] }
