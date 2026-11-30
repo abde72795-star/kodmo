@@ -24,8 +24,20 @@ class PrefetchAndSharedWorkTest {
         val shared = SharedWork<String, Int>(backgroundScope)
         var runs = 0
         val gate = CompletableDeferred<Unit>()
-        val a = async { shared.run("page") { runs++; gate.await(); 42 } }
-        val b = async { shared.run("page") { runs++; gate.await(); 43 } }
+        val a = async {
+            shared.run("page") {
+                runs++
+                gate.await()
+                42
+            }
+        }
+        val b = async {
+            shared.run("page") {
+                runs++
+                gate.await()
+                43
+            }
+        }
         advanceUntilIdle()
         gate.complete(Unit)
         a.await() shouldBe 42
@@ -38,7 +50,13 @@ class PrefetchAndSharedWorkTest {
         val shared = SharedWork<String, Int>(backgroundScope)
         var finished = false
         val gate = CompletableDeferred<Unit>()
-        val a = async { shared.run("page") { gate.await(); finished = true; 1 } }
+        val a = async {
+            shared.run("page") {
+                gate.await()
+                finished = true
+                1
+            }
+        }
         advanceUntilIdle()
         a.cancel()
         advanceUntilIdle()
