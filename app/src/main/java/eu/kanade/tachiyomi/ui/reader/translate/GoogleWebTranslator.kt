@@ -39,7 +39,7 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
         var length = 0
         texts.indices.forEach { index ->
             val size = texts[index].toByteArray(Charsets.UTF_8).size + 24
-            if (current.isNotEmpty() && length + size > MYMEMORY_MAX_QUERY_CHARS) {
+            if (current.isNotEmpty() && length + size > MYMEMORY_MAX_QUERY_BYTES) {
                 groups += current
                 current = mutableListOf()
                 length = 0
