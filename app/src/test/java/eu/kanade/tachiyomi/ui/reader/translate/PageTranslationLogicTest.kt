@@ -323,24 +323,27 @@ class PageTranslationLogicTest {
     }
 
     @Test
-    fun `DeepL web sends OCR blocks as one JSON text array and maps results`() = runBlocking {
+    fun `DeepL web sends adjacent OCR blocks together and restores their order`() = runBlocking {
         var requests = 0
         var body = ""
+        var authorization = ""
         val client = OkHttpClient.Builder()
             .addInterceptor(Interceptor { chain ->
                 requests++
+                authorization = chain.request().header("Authorization").orEmpty()
                 body = Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
                 val texts = Json.parseToJsonElement(body).jsonObject["text"]!!.jsonArray
-                val translated = texts.map { item ->
-                    """{"text":${JsonPrimitive(item.jsonPrimitive.content).toString()}}"""
-                }.joinToString(",")
-                respond(chain.request(), 200, """{"translations":[$translated]}""")
+                texts.size shouldBe 1
+                val payload = texts.single().jsonPrimitive.content
+                val encoded = JsonPrimitive(payload).toString()
+                respond(chain.request(), 200, """{"translations":[{"text":$encoded}]}""")
             })
             .build()
 
         GoogleWebTranslator(client).translateDeepL(listOf("first line", "second line"), "ja", "ar") shouldBe
             listOf("first line", "second line")
         requests shouldBe 1
+        authorization shouldBe "None"
         body.contains("\"target_lang\":\"ar\"") shouldBe true
         body.contains("\"source_lang\":\"ja\"") shouldBe true
     }
