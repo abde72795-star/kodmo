@@ -88,6 +88,9 @@ android {
         }
         create("preview") {
             initWith(release)
+            // Keep the experimental APK fast to build and avoid shrinking newly added reader/OCR code.
+            isMinifyEnabled = false
+            isShrinkResources = false
 
             // KMK -->
             // Separate application id so this experimental build installs next to the official Komikku
