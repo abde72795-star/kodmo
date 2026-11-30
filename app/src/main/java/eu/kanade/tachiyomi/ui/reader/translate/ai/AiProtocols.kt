@@ -286,3 +286,4 @@ object AiProtocols {
         }
         return AiException(type, message, retryAfter)
     }
+}
