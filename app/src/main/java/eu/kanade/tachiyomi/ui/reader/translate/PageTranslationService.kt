@@ -38,7 +38,8 @@ object PageTranslationService {
 
     sealed interface Status {
         data object Idle : Status
-        data class Working(val pages: Int) : Status
+        enum class Stage { OCR, TRANSLATING, RENDERING }
+        data class Working(val pages: Int, val stage: Stage = Stage.OCR) : Status
         data class Done(val cached: Boolean) : Status
         data class Failed(val message: String) : Status
     }
@@ -166,12 +167,14 @@ object PageTranslationService {
                 if (stored != null) {
                     translatedBlocks = stored.map { TranslatedBlock(Rect(it.left, it.top, it.right, it.bottom), it.original, it.translated) }
                 } else {
+                    _status.value = Status.Working(running.value, Status.Stage.OCR)
                     val blocks = recogniseWithRetry(bitmap, source)
                     if (blocks.isEmpty()) {
                         _status.value = Status.Failed("No text found in this page")
                         return@withPermit null
                     }
                     val texts = blocks.map { if (isCjk(it.text)) it.text.replace("\n", "") else it.text.replace('\n', ' ') }
+                    _status.value = Status.Working(running.value, Status.Stage.TRANSLATING)
                     val outcome = translateAll(bitmap, blocks, texts, source, target)
                     usedVision = outcome.usedVision
                     profileName = outcome.profileName
@@ -186,6 +189,7 @@ object PageTranslationService {
                     profileName.ifBlank { profiles.defaultProfile()?.name.orEmpty() },
                     usedVision,
                 )
+                _status.value = Status.Working(running.value, Status.Stage.RENDERING)
                 val rendered = PageRenderer.render(bitmap, translatedBlocks, style)
                 val out = encode(rendered)
                 cache.put(pageKey, out)
