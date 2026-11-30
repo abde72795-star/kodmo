@@ -92,8 +92,9 @@ fun TranslationWindow() {
     }
 }
 
-. It is a modal dialog in the middle of the screen: while it is open the reader
- * and its menus are behind it, and a tap outside or the back gesture closes it.
+/**
+ * The translation controls are shown as a modal dialog above the reader.
+ * Tapping outside or using the back gesture closes the dialog.
  */
 @Composable
 private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
