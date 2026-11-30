@@ -111,6 +111,12 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
     val target by prefs.targetLanguage().collectAsState()
     val engine by prefs.engine().collectAsState()
     val ocrEngine by prefs.ocrEngine().collectAsState()
+    val batchSize by prefs.batchSize().collectAsState()
+    val speed by prefs.translationSpeed().collectAsState()
+    val vision by prefs.visionEnabled().collectAsState()
+    val dialogue by prefs.translateDialogue().collectAsState()
+    val narration by prefs.translateNarration().collectAsState()
+    val sfx by prefs.translateSfx().collectAsState()
     val defaultFont by style.defaultFontId().collectAsState()
     val profiles by store.profilesFlow().collectAsState(store.profiles())
     val defaultId by store.defaultIdFlow().collectAsState("")
@@ -200,6 +206,38 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
             )
 
             val online = engine == TranslationEngine.ONLINE.id
+
+            val batchLevel = when {
+                batchSize <= 8 -> 0
+                batchSize <= 20 -> 1
+                else -> 2
+            }
+            val batchLabels = listOf("Small · 8 text blocks", "Medium · 20 text blocks", "Large · 60 text blocks")
+            Text("Batch grouping: ${batchLabels[batchLevel]}", color = Color.White, fontSize = 13.sp)
+            Slider(
+                value = batchLevel.toFloat(),
+                onValueChange = { value ->
+                    prefs.batchSize().set(listOf(8, 20, 60)[value.roundToInt().coerceIn(0, 2)])
+                },
+                valueRange = 0f..2f,
+                steps = 1,
+            )
+            val speedLevel = speed.coerceIn(0, 2)
+            val speedLabels = listOf("Fast · no extra delay", "Balanced · 180 ms between batches", "Slow · 500 ms between batches")
+            Text("Translation speed: ${speedLabels[speedLevel]}", color = Color.White, fontSize = 13.sp)
+            Slider(
+                value = speedLevel.toFloat(),
+                onValueChange = { prefs.translationSpeed().set(it.roundToInt().coerceIn(0, 2)) },
+                valueRange = 0f..2f,
+                steps = 1,
+            )
+
+            if (!online) {
+                SettingSwitch("Use page image as visual context", vision) { prefs.visionEnabled().set(it) }
+            }
+            SettingSwitch("Translate dialogue", dialogue) { prefs.translateDialogue().set(it) }
+            SettingSwitch("Translate narration", narration) { prefs.translateNarration().set(it) }
+            SettingSwitch("Translate sound effects", sfx) { prefs.translateSfx().set(it) }
             val statusText = when {
                 !online && active == null -> stringResource(KMR.strings.translate_window_no_provider)
                 !online && active != null && !store.hasKey(active.id) -> stringResource(KMR.strings.ai_model_no_key)
@@ -307,6 +345,18 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
 }
 
 private const val MAX_LISTED = 30
+
+@Composable
+private fun SettingSwitch(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
 
 @Composable
 private fun GradientButton(text: String, onClick: () -> Unit) {
