@@ -199,6 +199,8 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
                 TranslationEngine.AI.id to stringResource(KMR.strings.translate_engine_ai),
                 TranslationEngine.ONLINE.id to "Google Translate · free",
                 TranslationEngine.MYMEMORY.id to "MyMemory · free quota",
+                TranslationEngine.YANDEX.id to "Yandex Translate · free web",
+                TranslationEngine.REVERSO.id to "Reverso · free web",
             )
             Chooser(
                 label = stringResource(KMR.strings.translate_window_engine),
@@ -206,12 +208,17 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
                 options = engineNames.toList(),
                 onPick = { prefs.engine().set(it) },
             )
-            if (engine == TranslationEngine.MYMEMORY.id) {
-                Text(
-                    "MyMemory has a small free daily character quota and a short per-request limit. If the service rejects a request, switch to Google Translate.",
-                    color = Color.LightGray,
-                    fontSize = 12.sp,
-                )
+            val onlineNotice = when (engine) {
+                TranslationEngine.MYMEMORY.id ->
+                    "MyMemory has a small free daily quota and requires an explicit source language. Google is used automatically if it cannot translate."
+                TranslationEngine.YANDEX.id ->
+                    "Yandex uses its public web endpoint. It may be rate-limited or changed; Google is used automatically if it fails."
+                TranslationEngine.REVERSO.id ->
+                    "Reverso supports a smaller set of language pairs. Google is used automatically when the selected pair is unsupported or the service fails."
+                else -> null
+            }
+            onlineNotice?.let {
+                Text(it, color = Color.LightGray, fontSize = 12.sp)
             }
 
             val online = engine != TranslationEngine.AI.id
