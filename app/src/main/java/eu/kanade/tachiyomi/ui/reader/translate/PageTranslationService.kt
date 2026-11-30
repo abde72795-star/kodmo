@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.reader.translate
 
 import android.app.Application
 import android.graphics.Bitmap
+import com.hippo.unifile.UniFile
 import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.os.Build
@@ -152,6 +153,12 @@ object PageTranslationService {
     }
 
     /** Queue a downloaded file without loading the whole chapter into memory. */
+    fun prefetchDownloaded(file: UniFile) {
+        if (!preferences.enabled().get() || !preferences.pretranslateDownloads().get() || !file.isFile) return
+        val stream = runCatching { file.openInputStream() }.getOrNull() ?: return
+        prefetch(stream)
+    }
+
     fun prefetchDownloaded(file: File) {
         if (!preferences.enabled().get() || !preferences.pretranslateDownloads().get() || !file.isFile) return
         val key = listOf(
