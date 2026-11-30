@@ -249,6 +249,43 @@ class PageTranslationLogicTest {
     }
 
     @Test
+    fun `Microsoft Bing web obtains a short-lived token and translates a grouped request`() = runBlocking {
+        var getCount = 0
+        var postCount = 0
+        var postedCookie = ""
+        var postedBody = ""
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val request = chain.request()
+                if (request.method == "GET") {
+                    getCount++
+                    respond(
+                        request,
+                        200,
+                        """<script>var IG:"ig-test"; params_AbusePreventionHelper = [1234567890123,"token-test",3600000];</script><div data-iid="translator.5028"></div>""",
+                    ).newBuilder().header("Set-Cookie", "MUID=muid-test; Path=/;").build()
+                } else {
+                    postCount++
+                    postedCookie = request.header("Cookie").orEmpty()
+                    postedBody = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+                    val payload = "first line\nZXQKOMIKKU0QXZ\nsecond line\nZXQKOMIKKU1QXZ"
+                    val encoded = JsonPrimitive(payload).toString()
+                    respond(request, 200, """[{"translations":[{"text":$encoded}],"detectedLanguage":{"language":"ja"}}]""")
+                }
+            })
+            .build()
+
+        BingWebTranslator(client).translate(listOf("first line", "second line"), "ja", "en") shouldBe
+            listOf("first line", "second line")
+        getCount shouldBe 1
+        postCount shouldBe 1
+        postedCookie shouldBe "MUID=muid-test"
+        postedBody.contains("fromLang=ja") shouldBe true
+        postedBody.contains("to=en") shouldBe true
+        postedBody.contains("token=token-test") shouldBe true
+    }
+
+    @Test
     fun `Claude profile defaults to the current Sonnet model`() {
         AiProviderKind.CLAUDE.defaultModel shouldBe "claude-sonnet-4-6"
         AiProviderKind.CLAUDE.protocol shouldBe eu.kanade.tachiyomi.ui.reader.translate.ai.AiProtocol.CLAUDE
