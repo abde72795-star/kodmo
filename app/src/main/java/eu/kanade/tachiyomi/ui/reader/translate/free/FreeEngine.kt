@@ -51,10 +51,11 @@ object FreeEngineIds {
     const val MICROSOFT = "microsoft"
     const val YANDEX = "yandex"
     const val DEEPL = "deepl"
+    const val DEEPL_WEB = "deepl-web"
     const val BING = "bing"
     const val MYMEMORY = "mymemory"
     const val LINGVA = "lingva"
 
     /** Order in which engines are tried when the chosen one fails. */
-    val fallbackOrder = listOf(GOOGLE, GOOGLE_BATCH, MICROSOFT, YANDEX, DEEPL, BING, MYMEMORY, LINGVA)
+    val fallbackOrder = listOf(GOOGLE, GOOGLE_BATCH, MICROSOFT, YANDEX, DEEPL, DEEPL_WEB, BING, MYMEMORY, LINGVA)
 }

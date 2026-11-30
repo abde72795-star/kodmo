@@ -10,6 +10,7 @@ class FreeEngines(client: OkHttpClient) {
         MicrosoftEngine(client),
         YandexEngine(client),
         DeepLFreeEngine(client),
+        DeepLWebEngine(client),
         BingEngine(client),
         MyMemoryEngine(client),
         LingvaEngine(client),

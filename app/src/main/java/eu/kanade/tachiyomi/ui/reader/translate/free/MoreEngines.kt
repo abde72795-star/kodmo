@@ -203,6 +203,86 @@ class DeepLFreeEngine(client: OkHttpClient) : HttpEngine(client) {
     }
 }
 
+/** DeepL's public translator page endpoint (the one the website itself talks to), several texts per call. */
+class DeepLWebEngine(client: OkHttpClient) : HttpEngine(client) {
+    override val id = FreeEngineIds.DEEPL_WEB
+    override val displayName = "DeepL Web"
+    override val transport = Transport.NATIVE_LIST
+    override val limits = EngineLimits(maxItems = 30, maxChars = 5_000, maxItemChars = 1_200)
+
+    private var counter = 1_000_000L + (System.nanoTime() % 90_000L)
+
+    override fun supports(source: String, target: String) =
+        (source == AUTO || source in DeepLFreeEngine.SUPPORTED) && target in DeepLFreeEngine.SUPPORTED
+
+    override suspend fun translateList(texts: List<String>, source: String, target: String): List<String> {
+        val requestId = synchronized(this) { ++counter * 1_000L + 1L }
+        val payload = payload(texts, source, target, requestId)
+        val body = send(
+            Request.Builder().url("https://www2.deepl.com/jsonrpc?client=chrome-extension,1.28.0&method=LMT_handle_texts")
+                .header("User-Agent", MOBILE_UA)
+                .header("Accept", "*/*")
+                .header("Origin", "https://www.deepl.com")
+                .header("Referer", "https://www.deepl.com/")
+                .post(payload.toRequestBody("application/json".toMediaType()))
+                .build(),
+        )
+        return parse(body, texts.size)
+    }
+
+    companion object {
+        /** The site is picky about the spacing of the method key, which depends on the request id. */
+        fun payload(texts: List<String>, source: String, target: String, requestId: Long): String {
+            val json = buildJsonObject {
+                put("jsonrpc", "2.0")
+                put("method", "LMT_handle_texts")
+                put("id", requestId)
+                put(
+                    "params",
+                    buildJsonObject {
+                        put("splitting", "newlines")
+                        put(
+                            "lang",
+                            buildJsonObject {
+                                put("source_lang_user_selected", if (source == AUTO) "auto" else source.uppercase())
+                                put("target_lang", DeepLFreeEngine.targetCode(target))
+                            },
+                        )
+                        put(
+                            "texts",
+                            buildJsonArray {
+                                texts.forEach { text ->
+                                    add(
+                                        buildJsonObject {
+                                            put("text", text)
+                                            put("requestAlternatives", 0)
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                        put("timestamp", System.currentTimeMillis())
+                    },
+                )
+            }.toString()
+            val spaced = (requestId + 5) % 29 == 0L || (requestId + 3) % 13 == 0L
+            return if (spaced) json.replace("\"method\":\"", "\"method\" : \"") else json
+        }
+
+        fun parse(body: String, expected: Int): List<String> {
+            val root = parseJson(body) as? JsonObject ?: throw EngineException("unexpected answer")
+            (root["error"] as? JsonObject)?.let { throw EngineException("refused: ${it["message"]}") }
+            val result = root["result"] as? JsonObject ?: throw EngineException("malformed answer")
+            val list = result["texts"] as? JsonArray ?: throw EngineException("malformed answer")
+            val out = list.map { ((it as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull }
+            if (out.size != expected || out.any { it == null }) {
+                throw EngineException("returned ${out.size} results for $expected texts")
+            }
+            return out.map { it!! }
+        }
+    }
+}
+
 /** Bing's public translator page: reads its page token, then translates one text per request. */
 class BingEngine(client: OkHttpClient) : HttpEngine(client) {
     override val id = FreeEngineIds.BING
