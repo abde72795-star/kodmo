@@ -122,18 +122,27 @@ object PageTranslationService {
     private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefetching = ConcurrentHashMap.newKeySet<String>()
     private val visibleWaiters = AtomicInteger()
-    private data class DownloadPrefetchRequest(val file: File, val key: String)
+    private data class DownloadPrefetchRequest(
+        val key: String,
+        val file: File? = null,
+        val uniFile: UniFile? = null,
+    )
     private val downloadPrefetchQueue = Channel<DownloadPrefetchRequest>(Channel.UNLIMITED)
     private val downloadPrefetchSeen = ConcurrentHashMap.newKeySet<String>()
 
     private val downloadPrefetchWorker = prefetchScope.launch {
         for (request in downloadPrefetchQueue) {
             try {
-                if (!preferences.enabled().get() || !preferences.pretranslateDownloads().get() || !request.file.isFile) {
+                val fileExists = request.file?.isFile ?: (request.uniFile?.isFile == true)
+                if (!preferences.enabled().get() || !preferences.pretranslateDownloads().get() || !fileExists) {
                     downloadPrefetchSeen.remove(request.key)
                     continue
                 }
-                val bytes = withIOContext { request.file.readBytes() }
+                val bytes = withIOContext {
+                    request.file?.readBytes()
+                        ?: request.uniFile?.openInputStream()?.use { it.readBytes() }
+                        ?: ByteArray(0)
+                }
                 if (bytes.isEmpty() || translateBytes(bytes, publishStatus = false) == null) {
                     downloadPrefetchSeen.remove(request.key)
                 }
@@ -152,11 +161,21 @@ object PageTranslationService {
         }
     }
 
-    /** Queue a downloaded file without loading the whole chapter into memory. */
+    /** Queue downloaded pages as file references; the single worker reads and translates one at a time. */
     fun prefetchDownloaded(file: UniFile) {
         if (!preferences.enabled().get() || !preferences.pretranslateDownloads().get() || !file.isFile) return
-        val stream = runCatching { file.openInputStream() }.getOrNull() ?: return
-        prefetch(stream)
+        val key = listOf(
+            file.uri.toString(),
+            file.name.orEmpty(),
+            preferences.sourceLanguage().get(),
+            preferences.targetLanguage().get(),
+            translator.signature(),
+            preferences.epoch().get(),
+        ).joinToString("|")
+        if (!downloadPrefetchSeen.add(key)) return
+        if (downloadPrefetchQueue.trySend(DownloadPrefetchRequest(key = key, uniFile = file)).isFailure) {
+            downloadPrefetchSeen.remove(key)
+        }
     }
 
     fun prefetchDownloaded(file: File) {
@@ -171,7 +190,7 @@ object PageTranslationService {
             preferences.epoch().get(),
         ).joinToString("|")
         if (!downloadPrefetchSeen.add(key)) return
-        if (downloadPrefetchQueue.trySend(DownloadPrefetchRequest(file, key)).isFailure) {
+        if (downloadPrefetchQueue.trySend(DownloadPrefetchRequest(key = key, file = file)).isFailure) {
             downloadPrefetchSeen.remove(key)
         }
     }
