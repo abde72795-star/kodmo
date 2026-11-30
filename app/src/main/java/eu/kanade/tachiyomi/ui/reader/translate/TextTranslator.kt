@@ -62,6 +62,7 @@ class TextTranslator(
                 TranslationEngine.YANDEX.id -> "Yandex"
                 TranslationEngine.REVERSO.id -> "Reverso"
                 TranslationEngine.MICROSOFT.id -> "Microsoft Translator"
+                TranslationEngine.DEEPL_WEB.id -> "DeepL web"
                 else -> "Google"
             }
             val (translated, usedEngine) = try {
