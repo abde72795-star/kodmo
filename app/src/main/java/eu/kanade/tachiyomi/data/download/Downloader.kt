@@ -7,6 +7,8 @@ import eu.kanade.domain.manga.model.getComicInfo
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.ui.reader.translate.PageTranslationService
+import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
 import eu.kanade.tachiyomi.data.library.LibraryUpdateNotifier
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.source.UnmeteredSource
@@ -88,6 +90,7 @@ class Downloader(
     // SY -->
     private val sourcePreferences: SourcePreferences = Injekt.get(),
     // SY <--
+    private val translationPreferences: TranslationPreferences = Injekt.get(),
 ) {
 
     /**
@@ -493,6 +496,22 @@ class Downloader(
 
             // When the page is ready, set page path, progress (just in case) and status
             splitTallImageIfNeeded(page, tmpDir)
+
+            if (translationPreferences.enabled().get() && translationPreferences.pretranslateDownloads().get()) {
+                val pageFiles = tmpDir.listFiles().orEmpty()
+                    .filter { downloaded ->
+                        val name = downloaded.name.orEmpty()
+                        !name.endsWith(".tmp") &&
+                            (name.startsWith("$filename.") || name.startsWith("${filename}__"))
+                    }
+                    .sortedBy { it.name.orEmpty() }
+                pageFiles.forEach { downloaded ->
+                    runCatching { PageTranslationService.prefetch(downloaded.openInputStream()) }
+                        .onFailure { error ->
+                            logcat(LogPriority.WARN, error) { "Failed to pretranslate downloaded chapter page" }
+                        }
+                }
+            }
 
             page.uri = file.uri
             page.progress = 100
