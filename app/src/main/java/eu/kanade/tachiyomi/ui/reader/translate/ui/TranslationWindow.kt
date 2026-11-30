@@ -3,21 +3,14 @@ package eu.kanade.tachiyomi.ui.reader.translate.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.absoluteOffset
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,29 +18,23 @@ import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,80 +65,19 @@ private val PanelColor = Color(0xF2101010)
 private val GradientBrush = Brush.horizontalGradient(listOf(Pink, Color(0xFF7B1FA2)))
 
 /**
- * Floating translation window of the reader. It stays small, never blocks the page, collapses to a
- * draggable icon on a tap on the page and hides while scrolling (see [TranslationWindowState]).
+ * The reader toolbar owns the translation button. This composable only hosts its modal settings
+ * dialog; it never draws a floating button over the page.
  */
 @Composable
 fun TranslationWindow() {
-    val prefs = remember { Injekt.get<TranslationPreferences>() }
-    val enabledWindow by prefs.popupEnabled().collectAsState()
-    if (!enabledWindow) {
-        DisposableEffect(Unit) {
-            TranslationWindowState.bounds = null
-            onDispose { }
-        }
-        return
-    }
-
     val expanded by TranslationWindowState.expanded.collectAsState()
-    val hidden by TranslationWindowState.hidden.collectAsState()
-    val target by prefs.targetLanguage().collectAsState()
+    val target by Injekt.get<TranslationPreferences>().targetLanguage().collectAsState()
     var screen by remember { mutableStateOf<Screen?>(null) }
 
     val direction = if (target == "ar") LayoutDirection.Rtl else LocalLayoutDirection.current
     androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides direction) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val density = LocalDensity.current
-            when {
-                expanded -> {
-                    TranslationPanel(onOpenScreen = { screen = it })
-                    DisposableEffect(Unit) {
-                        TranslationWindowState.bounds = null
-                        onDispose { }
-                    }
-                }
-                hidden -> DisposableEffect(Unit) {
-                    TranslationWindowState.bounds = null
-                    onDispose { }
-                }
-                else -> {
-                    val sizePx = with(density) { 52.dp.toPx() }
-                    val maxX = with(density) { maxWidth.toPx() } - sizePx
-                    val maxY = with(density) { maxHeight.toPx() } - sizePx
-                    var x by remember { mutableFloatStateOf(prefs.popupIconX().get().coerceIn(0f, 1f) * maxX) }
-                    var y by remember { mutableFloatStateOf(prefs.popupIconY().get().coerceIn(0f, 1f) * maxY) }
-                    Box(
-                        modifier = Modifier
-                            .absoluteOffset { IntOffset(x.roundToInt(), y.roundToInt()) }
-                            .size(52.dp)
-                            .onGloballyPositioned {
-                                val b = it.boundsInWindow()
-                                TranslationWindowState.bounds = android.graphics.RectF(b.left, b.top, b.right, b.bottom)
-                            }
-                            .clip(CircleShape)
-                            .background(GradientBrush)
-                            .border(2.dp, Color.Black.copy(alpha = 0.6f), CircleShape)
-                            .pointerInput(maxX, maxY) {
-                                detectTapGestures(onTap = { TranslationWindowState.expanded.value = true })
-                            }
-                            .pointerInput(maxX, maxY) {
-                                detectDragGestures(
-                                    onDragEnd = {
-                                        if (maxX > 0f) prefs.popupIconX().set((x / maxX).coerceIn(0f, 1f))
-                                        if (maxY > 0f) prefs.popupIconY().set((y / maxY).coerceIn(0f, 1f))
-                                    },
-                                ) { change, drag ->
-                                    change.consume()
-                                    x = (x + drag.x).coerceIn(0f, maxX)
-                                    y = (y + drag.y).coerceIn(0f, maxY)
-                                }
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Outlined.Translate, contentDescription = null, tint = Color.White)
-                    }
-                }
-            }
+        if (expanded) {
+            TranslationPanel(onOpenScreen = { screen = it })
         }
     }
 
@@ -160,7 +86,7 @@ fun TranslationWindow() {
             onDismissRequest = { screen = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
-            Surface(modifier = Modifier.fillMaxSize()) {
+            Surface(modifier = Modifier.fillMaxWidth()) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalScreenClose provides { screen = null }) {
                     Navigator(shown)
                 }
