@@ -12,7 +12,6 @@ import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
-import eu.kanade.tachiyomi.ui.reader.translate.GoogleWebTranslator
 import eu.kanade.tachiyomi.ui.reader.translate.TextStylePreferences
 import eu.kanade.tachiyomi.ui.reader.translate.TextTranslator
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
@@ -20,7 +19,11 @@ import eu.kanade.tachiyomi.ui.reader.translate.ai.AiClient
 import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore
 import eu.kanade.tachiyomi.ui.reader.translate.ai.AndroidKeyVault
 import eu.kanade.tachiyomi.ui.reader.translate.ai.KeyVault
+import eu.kanade.tachiyomi.ui.reader.translate.flow.SpeedLevel
 import eu.kanade.tachiyomi.ui.reader.translate.font.FontStore
+import eu.kanade.tachiyomi.ui.reader.translate.free.EngineHealth
+import eu.kanade.tachiyomi.ui.reader.translate.free.FreeEngines
+import eu.kanade.tachiyomi.ui.reader.translate.free.FreeTranslator
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.storage.AndroidStorageFolderProvider
@@ -84,7 +87,23 @@ class PreferenceModule(val app: Application) : InjektModule {
             AiClient(get<NetworkHelper>().client)
         }
         addSingletonFactory {
-            TextTranslator(get(), get(), get(), GoogleWebTranslator(get<NetworkHelper>().client))
+            FreeEngines(get<NetworkHelper>().client)
+        }
+        addSingletonFactory {
+            EngineHealth()
+        }
+        addSingletonFactory {
+            val prefs = get<TranslationPreferences>()
+            FreeTranslator(
+                engines = get<FreeEngines>().all,
+                health = get(),
+                primaryId = { prefs.freeEngine().get() },
+                autoFallback = { prefs.freeFallback().get() },
+                speed = { SpeedLevel.fromId(prefs.speedLevel().get()) },
+            )
+        }
+        addSingletonFactory {
+            TextTranslator(get(), get(), get(), get())
         }
         // KMK <--
         addSingletonFactory {

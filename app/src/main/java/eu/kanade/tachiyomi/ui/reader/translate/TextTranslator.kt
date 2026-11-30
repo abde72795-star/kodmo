@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.ui.reader.translate.ai.AiException
 import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfile
 import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore
 import eu.kanade.tachiyomi.ui.reader.translate.ai.ChatMessage
+import eu.kanade.tachiyomi.ui.reader.translate.free.FreeTranslator
 
 class TranslateRequest(
     val texts: List<String>,
@@ -24,7 +25,7 @@ class TextTranslator(
     private val store: AiProfileStore,
     private val client: AiClient,
     private val preferences: TranslationPreferences,
-    private val google: GoogleWebTranslator,
+    private val free: FreeTranslator,
 ) {
     private fun options(profile: AiProfile, request: TranslateRequest, vision: Boolean) = PromptOptions(
         source = request.source,
@@ -40,7 +41,7 @@ class TextTranslator(
 
     /** Everything that changes the translated text, for the cache key. Never contains the API key. */
     fun signature(): String {
-        if (online()) return "google|e${preferences.epoch().get()}"
+        if (online()) return "free:${preferences.freeEngine().get()}|e${preferences.epoch().get()}"
         val profile = store.defaultProfile() ?: return "none"
         val vision = preferences.visionEnabled().get() && profile.supportsVision
         val model = if (vision) profile.effectiveVisionModel else profile.effectiveModel
@@ -50,11 +51,14 @@ class TextTranslator(
             "|e${preferences.epoch().get()}"
     }
 
+    fun isOnline() = online()
+
     private fun online() = preferences.engine().get() == TranslationEngine.ONLINE.id
 
     suspend fun translate(request: TranslateRequest): TranslateResult {
         if (online()) {
-            return TranslateResult(google.translate(request.texts, request.source, request.target), false, "Google")
+            val reply = free.translate(request.texts, request.source, request.target)
+            return TranslateResult(reply.texts, false, reply.engine.displayName)
         }
         val primary = store.defaultProfile()
             ?: throw PageTranslationException("Add an AI model first (Reader settings > Your AI model)")

@@ -354,9 +354,7 @@ class ReaderActivity : BaseActivity() {
                 ContentOverlay(state = state)
 
                 // KMK -->
-                if (translationPreferences.enabled().collectAsState().value) {
-                    TranslationWindow()
-                }
+                TranslationWindow()
                 // KMK <--
 
                 AppBars(state = state)

@@ -26,6 +26,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -64,6 +65,7 @@ import eu.kanade.tachiyomi.ui.reader.translate.TranslationLanguages
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
 import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore
 import eu.kanade.tachiyomi.ui.reader.translate.font.FontStore
+import eu.kanade.tachiyomi.ui.reader.translate.free.FreeEngines
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -85,13 +87,9 @@ private val GradientBrush = Brush.horizontalGradient(listOf(Pink, Color(0xFF7B1F
 fun TranslationWindow() {
     val prefs = remember { Injekt.get<TranslationPreferences>() }
     val enabledWindow by prefs.popupEnabled().collectAsState()
-    if (!enabledWindow) {
-        DisposableEffect(Unit) {
-            TranslationWindowState.bounds = null
-            onDispose { }
-        }
-        return
-    }
+    val translating by prefs.enabled().collectAsState()
+    // The panel can always be opened from the reader's translate icon; the floating icon needs both switches.
+    val showIcon = enabledWindow && translating
 
     val expanded by TranslationWindowState.expanded.collectAsState()
     val hidden by TranslationWindowState.hidden.collectAsState()
@@ -110,7 +108,7 @@ fun TranslationWindow() {
                         onDispose { }
                     }
                 }
-                hidden -> DisposableEffect(Unit) {
+                hidden || !showIcon -> DisposableEffect(Unit) {
                     TranslationWindowState.bounds = null
                     onDispose { }
                 }
@@ -274,6 +272,7 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
             )
 
             val online = engine == TranslationEngine.ONLINE.id
+            if (online) FreeEngineControls()
             val statusText = when {
                 !online && active == null -> stringResource(KMR.strings.translate_window_no_provider)
                 !online && active != null && !store.hasKey(active.id) -> stringResource(KMR.strings.ai_model_no_key)
@@ -309,6 +308,9 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
                     )
                 }
             }
+
+            BatchLevelBar()
+            SpeedLevelBar()
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (enabled) {
@@ -381,6 +383,30 @@ private fun TranslationPanel(onOpenScreen: (Screen) -> Unit) {
 }
 
 private const val MAX_LISTED = 30
+
+/** The free engine to use and whether the other free engines may take over when it fails. */
+@Composable
+private fun FreeEngineControls() {
+    val prefs = remember { Injekt.get<TranslationPreferences>() }
+    val engines = remember { Injekt.get<FreeEngines>().all }
+    val chosen by prefs.freeEngine().collectAsState()
+    val fallback by prefs.freeFallback().collectAsState()
+    Chooser(
+        label = stringResource(KMR.strings.translate_free_engine),
+        current = engines.firstOrNull { it.id == chosen }?.displayName ?: chosen,
+        options = engines.map { it.id to it.displayName },
+        onPick = { prefs.freeEngine().set(it) },
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(KMR.strings.translate_free_fallback),
+            color = Color.White,
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = fallback, onCheckedChange = { prefs.freeFallback().set(it) })
+    }
+}
 
 @Composable
 private fun GradientButton(text: String, onClick: () -> Unit) {

@@ -23,6 +23,9 @@ import eu.kanade.tachiyomi.ui.reader.translate.StyleTemplate
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationEngine
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationLanguages
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
+import eu.kanade.tachiyomi.ui.reader.translate.flow.BatchLevel
+import eu.kanade.tachiyomi.ui.reader.translate.flow.SpeedLevel
+import eu.kanade.tachiyomi.ui.reader.translate.free.FreeEngines
 import eu.kanade.tachiyomi.ui.reader.translate.ui.AiModelScreen
 import eu.kanade.tachiyomi.ui.reader.translate.ui.FontManagerScreen
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerConfig
@@ -718,6 +721,7 @@ object SettingsReaderScreen : SearchableSettings {
             StyleTemplate.YOUTH.id to stringResource(KMR.strings.page_translation_style_youth),
             StyleTemplate.CUSTOM.id to stringResource(KMR.strings.page_translation_style_custom),
         )
+        val freeEngines = remember { Injekt.get<FreeEngines>().all.associate { it.id to it.displayName }.toImmutableMap() }
         val retranslating = stringResource(KMR.strings.page_translation_retranslating)
         val cleared = stringResource(KMR.strings.page_translation_cache_cleared)
 
@@ -735,6 +739,33 @@ object SettingsReaderScreen : SearchableSettings {
                 ),
                 title = stringResource(KMR.strings.translate_window_engine),
                 subtitle = stringResource(KMR.strings.translate_engine_online_note),
+            ),
+            Preference.PreferenceItem.ListPreference(
+                preference = prefs.freeEngine(),
+                entries = freeEngines,
+                title = stringResource(KMR.strings.translate_free_engine),
+            ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = prefs.freeFallback(),
+                title = stringResource(KMR.strings.translate_free_fallback),
+            ),
+            Preference.PreferenceItem.ListPreference(
+                preference = prefs.batchLevel(),
+                entries = persistentMapOf(
+                    BatchLevel.SMALL.id to stringResource(KMR.strings.translate_batch_small),
+                    BatchLevel.MEDIUM.id to stringResource(KMR.strings.translate_batch_medium),
+                    BatchLevel.LARGE.id to stringResource(KMR.strings.translate_batch_large),
+                ),
+                title = stringResource(KMR.strings.translate_batch_title),
+            ),
+            Preference.PreferenceItem.ListPreference(
+                preference = prefs.speedLevel(),
+                entries = persistentMapOf(
+                    SpeedLevel.SLOW.id to stringResource(KMR.strings.translate_speed_slow),
+                    SpeedLevel.MEDIUM.id to stringResource(KMR.strings.translate_speed_medium),
+                    SpeedLevel.FAST.id to stringResource(KMR.strings.translate_speed_fast),
+                ),
+                title = stringResource(KMR.strings.translate_speed_title),
             ),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(KMR.strings.pref_page_translation_ai_model),

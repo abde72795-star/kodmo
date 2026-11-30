@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.translate.PageTranslationService
 import eu.kanade.tachiyomi.ui.reader.translate.TextStylePreferences
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
+import eu.kanade.tachiyomi.ui.reader.translate.translationRef
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
@@ -239,7 +240,7 @@ class WebtoonPageHolder(
                 removeErrorLayout()
             }
             if (!isAnimated && translationPreferences.enabled().get()) {
-                val translated = PageTranslationService.translateBytes(sourceBytes)?.let { Buffer().write(it) }
+                val translated = PageTranslationService.translateBytes(sourceBytes, page?.translationRef())?.let { Buffer().write(it) }
                 if (translated != null) {
                     withUIContext {
                         frame.setImage(translated, false, config)

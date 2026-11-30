@@ -92,8 +92,9 @@ android {
             initWith(release)
 
             // KMK -->
-            // Separate application id so this experimental build installs next to the official Komikku
-            applicationIdSuffix = ".aitools"
+            // Own application id (app.komikku.kodmo) so this build installs as an independent app next to
+            // Komikku, Mihon, Tachiyomi and older experimental builds, without any replace/update prompt
+            applicationIdSuffix = ".kodmo"
             // KMK <--
 
             versionNameSuffix = debug.versionNameSuffix

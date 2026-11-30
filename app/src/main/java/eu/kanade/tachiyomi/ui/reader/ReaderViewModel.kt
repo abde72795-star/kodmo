@@ -686,6 +686,11 @@ class ReaderViewModel @JvmOverloads constructor(
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
 
+        // KMK -->
+        // Prepare the translation of the next pages while this one is read.
+        eu.kanade.tachiyomi.ui.reader.translate.TranslationPrefetcher.onPageShown(page)
+        // KMK <--
+
         // Save last page read and mark as read if needed
         viewModelScope.launchNonCancellable {
             updateChapterProgress(selectedChapter, page/* SY --> */, hasExtraPage/* SY <-- */)

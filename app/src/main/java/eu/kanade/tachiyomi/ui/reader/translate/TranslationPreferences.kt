@@ -23,6 +23,18 @@ class TranslationPreferences(
     /** One of [TranslationEngine.id]: the AI model of the user, or the free online engine. */
     fun engine() = preferenceStore.getString("pref_page_translation_engine", TranslationEngine.AI.id)
 
+    /** Id of the free engine used when [engine] is [TranslationEngine.ONLINE] (see FreeEngineIds). */
+    fun freeEngine() = preferenceStore.getString("pref_page_translation_free_engine", "google")
+
+    /** When the chosen free engine fails, the next free engines are tried instead of giving up. */
+    fun freeFallback() = preferenceStore.getBoolean("pref_page_translation_free_fallback", true)
+
+    /** The "amount of text" bar: one of [eu.kanade.tachiyomi.ui.reader.translate.flow.BatchLevel.id]. */
+    fun batchLevel() = preferenceStore.getString("pref_page_translation_batch_level", "medium")
+
+    /** The independent speed bar: one of [eu.kanade.tachiyomi.ui.reader.translate.flow.SpeedLevel.id]. */
+    fun speedLevel() = preferenceStore.getString("pref_page_translation_speed_level", "medium")
+
     /** OCR engine: automatic language-aware selection, PaddleOCR, or Google ML Kit. */
     fun ocrEngine() = preferenceStore.getString("pref_page_translation_ocr_engine", OcrEngineMode.AUTO.id)
 
@@ -70,6 +82,7 @@ class TranslationPreferences(
         sourceLanguage().changes(),
         targetLanguage().changes(),
         engine().changes(),
+        freeEngine().changes(),
         ocrEngine().changes(),
         styleTemplate().changes(),
         customStyle().changes(),
