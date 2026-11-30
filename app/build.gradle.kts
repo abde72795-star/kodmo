@@ -182,9 +182,6 @@ android {
     }
 }
 
-    dependsOn(downloadPaddleOcrModels)
-}
-
 kotlin {
     compilerOptions {
         freeCompilerArgs.addAll(
