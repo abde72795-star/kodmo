@@ -101,7 +101,6 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.translate.TranslationPreferences
 import eu.kanade.tachiyomi.ui.reader.translate.ui.TranslationWindow
-import eu.kanade.tachiyomi.ui.reader.translate.ui.TranslationWindowState
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerConfig
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
@@ -354,9 +353,7 @@ class ReaderActivity : BaseActivity() {
                 ContentOverlay(state = state)
 
                 // KMK -->
-                if (translationPreferences.enabled().collectAsState().value) {
-                    TranslationWindow()
-                }
+                TranslationWindow()
                 // KMK <--
 
                 AppBars(state = state)
@@ -599,16 +596,6 @@ class ReaderActivity : BaseActivity() {
             overridePendingTransition(R.anim.shared_axis_x_pop_enter, R.anim.shared_axis_x_pop_exit)
         }
     }
-
-    // KMK -->
-    /** Only observes touches for the floating translation window; the reader still gets every event. */
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (translationPreferences.enabled().get() && translationPreferences.popupEnabled().get()) {
-            TranslationWindowState.onTouch(ev, android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat())
-        }
-        return super.dispatchTouchEvent(ev)
-    }
-    // KMK <--
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_N) {
