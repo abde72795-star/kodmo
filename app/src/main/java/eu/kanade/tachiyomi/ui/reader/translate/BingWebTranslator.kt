@@ -143,10 +143,10 @@ class BingWebTranslator(baseClient: OkHttpClient) {
             if (helper.size < 2) throw tokenPageError()
             val key = helper[0].jsonPrimitive.contentOrNull?.takeIf { value -> value.isNotBlank() } ?: throw tokenPageError()
             val value = helper[1].jsonPrimitive.contentOrNull?.takeIf { it.isNotBlank() } ?: throw tokenPageError()
-            val lifetime = helper.getOrNull(2)?.jsonPrimitive?.contentOrNull?.toLongOrNull()?.coerceIn(60_000L, 3_600_000L)
+            val lifetime = helper.getOrNull(2)?.jsonPrimitive?.contentOrNull?.toLongOrNull()?.coerceIn(0L, 3_600_000L)
                 ?: 3_600_000L
             val muid = it.headers.values("Set-Cookie")
-                .firstNotNullOfOrNull { cookie -> cookie.takeIf { it.startsWith("MUID=", true) }?.substringAfter('=' )?.substringBefore(';') }
+                .firstNotNullOfOrNull { cookie -> cookie.takeIf { it.startsWith("MUID=", true) }?.substringAfter('=')?.substringBefore(';') }
                 ?: quotedValue(html, "\"muid\":\"")
                 ?: throw tokenPageError()
             Token(ig, iid, key, value, muid, System.currentTimeMillis() + lifetime).also { cachedToken = it }
