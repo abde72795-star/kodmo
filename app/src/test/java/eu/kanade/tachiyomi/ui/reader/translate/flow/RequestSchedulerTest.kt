@@ -24,7 +24,12 @@ class RequestSchedulerTest {
         val s = scheduler(level)
         val starts = java.util.Collections.synchronizedList(ArrayList<Long>())
         (0 until 8).map { i ->
-            async { s.submit({ i }) { starts.add(currentTime); delay(1000) } }
+            async {
+                s.submit({ i }) {
+                    starts.add(currentTime)
+                    delay(1000)
+                }
+            }
         }.awaitAll()
         return s.peakInFlight to starts.sorted()
     }
