@@ -30,7 +30,7 @@ enum class AiProviderKind(
         "Anthropic Claude",
         AiProtocol.CLAUDE,
         "https://api.anthropic.com",
-        "claude-3-5-haiku-latest",
+        "claude-sonnet-4-6",
         "claude-3-5-haiku-latest",
     ),
     OPENROUTER(
