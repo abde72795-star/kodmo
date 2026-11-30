@@ -66,7 +66,7 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
     }
 
     suspend fun translateYandex(texts: List<String>, source: String, target: String): List<String> =
-        translateMarkedGroups(texts, YANDEX_MAX_QUERY_CHARS) { payload ->
+        translateMarkedGroups(texts, YANDEX_MAX_QUERY_CHARS, YANDEX_PAUSE_MS) { payload ->
             translateYandexOne(payload, target)
         }
 
@@ -75,7 +75,7 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
             ?: throw PageTranslationException("Reverso needs an explicit supported source language")
         val targetCode = reversoCode(target)
             ?: throw PageTranslationException("Reverso does not support the selected target language")
-        return translateMarkedGroups(texts, REVERSO_MAX_QUERY_CHARS) { payload ->
+        return translateMarkedGroups(texts, REVERSO_MAX_QUERY_CHARS, REVERSO_PAUSE_MS) { payload ->
             translateReversoOne(payload, sourceCode, targetCode)
         }
     }
@@ -83,6 +83,7 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
     private suspend fun translateMarkedGroups(
         texts: List<String>,
         maxChars: Int,
+        pauseMs: Long,
         translatePayload: suspend (String) -> String,
     ): List<String> {
         if (texts.isEmpty()) return emptyList()
@@ -109,19 +110,19 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
             } else {
                 val markers = values.indices.map { "ZXQKOMIKKU${it}QXZ" }
                 val payload = values.indices.joinToString("\n") { "${values[it]}\n${markers[it]}" }
-                val grouped = runCatching { translatePayload(payload) }.getOrNull()
-                val mapped = grouped?.let { splitMarkedReply(it, markers) }
+                val grouped = translatePayload(payload)
+                val mapped = splitMarkedReply(grouped, markers)
                 if (mapped != null) mapped else {
                     values.map { value ->
                         if (value.isBlank()) value else {
-                            if (groupIndex > 0) delay(350)
+                            delay(pauseMs)
                             translatePayload(value)
                         }
                     }
                 }
             }
             indexes.forEachIndexed { i, original -> output[original] = translated[i] }
-            if (groupIndex < groups.lastIndex) delay(350)
+            if (groupIndex < groups.lastIndex) delay(pauseMs)
         }
         return output.mapIndexed { index, value -> value ?: texts[index] }
     }
@@ -351,6 +352,8 @@ class GoogleWebTranslator(private val client: OkHttpClient) {
         private const val MYMEMORY_MAX_QUERY_CHARS = 450
         private const val YANDEX_MAX_QUERY_CHARS = 4500
         private const val REVERSO_MAX_QUERY_CHARS = 4500
+        private const val YANDEX_PAUSE_MS = 750L
+        private const val REVERSO_PAUSE_MS = 600L
         private const val BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36"
 
         fun code(language: String): String = when (language) {
