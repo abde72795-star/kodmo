@@ -596,7 +596,6 @@ class ReaderActivity : BaseActivity() {
         }
     }
 
-
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_N) {
             loadNextChapter()
