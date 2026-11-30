@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.ui.reader.translate.ai.AiException
 import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfile
 import eu.kanade.tachiyomi.ui.reader.translate.ai.AiProfileStore
 import eu.kanade.tachiyomi.ui.reader.translate.ai.ChatMessage
+import kotlinx.coroutines.CancellationException
 
 class TranslateRequest(
     val texts: List<String>,
