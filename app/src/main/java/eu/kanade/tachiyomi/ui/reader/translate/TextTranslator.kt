@@ -61,6 +61,7 @@ class TextTranslator(
                 TranslationEngine.MYMEMORY.id -> "MyMemory"
                 TranslationEngine.YANDEX.id -> "Yandex"
                 TranslationEngine.REVERSO.id -> "Reverso"
+                TranslationEngine.MICROSOFT.id -> "Microsoft Translator"
                 else -> "Google"
             }
             val (translated, usedEngine) = try {
@@ -73,6 +74,7 @@ class TextTranslator(
                     }
                     TranslationEngine.YANDEX.id -> google.translateYandex(request.texts, request.source, request.target)
                     TranslationEngine.REVERSO.id -> google.translateReverso(request.texts, request.source, request.target)
+                    TranslationEngine.MICROSOFT.id -> bing.translate(request.texts, request.source, request.target)
                     else -> google.translate(request.texts, request.source, request.target)
                 } to name
             } catch (e: CancellationException) {
