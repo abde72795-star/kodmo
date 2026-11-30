@@ -124,6 +124,8 @@ enum class TranslationEngine(val id: String) {
     AI("ai"),
     ONLINE("online"),
     MYMEMORY("mymemory"),
+    YANDEX("yandex"),
+    REVERSO("reverso"),
 }
 
 enum class OcrEngineMode(val id: String) {
