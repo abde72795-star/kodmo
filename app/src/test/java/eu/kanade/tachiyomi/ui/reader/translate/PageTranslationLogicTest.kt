@@ -14,6 +14,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -171,6 +172,46 @@ class PageTranslationLogicTest {
         url.queryParameter("tl") shouldBe "zh-CN"
         url.queryParameter("q") shouldBe "Hi there"
         shouldThrow<PageTranslationException> { GoogleWebTranslator.parse("not json", "x") }
+    }
+
+    @Test
+    fun `google sends a group in one request and restores each OCR segment`() = runBlocking {
+        var requests = 0
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                requests++
+                val payload = chain.request().url.queryParameter("q")!!
+                val encoded = JsonPrimitive(payload).toString()
+                respond(chain.request(), 200, "[[[$encoded,$encoded]],null,\"en\"]")
+            })
+            .build()
+
+        GoogleWebTranslator(client).translate(listOf("first line", "second line"), "ja", "en") shouldBe
+            listOf("first line", "second line")
+        requests shouldBe 1
+    }
+
+    @Test
+    fun `mymemory sends a short group in one request and restores each OCR segment`() = runBlocking {
+        var requests = 0
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                requests++
+                val payload = chain.request().url.queryParameter("q")!!
+                val encoded = JsonPrimitive(payload).toString()
+                respond(chain.request(), 200, """{"responseStatus":200,"responseData":{"translatedText":$encoded}}""")
+            })
+            .build()
+
+        GoogleWebTranslator(client).translateMyMemory(listOf("first line", "second line"), "ja", "en") shouldBe
+            listOf("first line", "second line")
+        requests shouldBe 1
+    }
+
+    @Test
+    fun `Claude profile defaults to the current Sonnet model`() {
+        AiProviderKind.CLAUDE.defaultModel shouldBe "claude-sonnet-4-6"
+        AiProviderKind.CLAUDE.protocol shouldBe eu.kanade.tachiyomi.ui.reader.translate.ai.AiProtocol.CLAUDE
     }
 
     @Test
