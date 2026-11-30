@@ -33,7 +33,7 @@ class PaddleOcrEngine(
     private val fallback: OcrEngine,
 ) : OcrEngine {
 
-    override val id = "paddle-v6-ort1.22"
+    override val id = "paddle-v6-ort1.21.1"
 
     private val env: OrtEnvironment by lazy { OrtEnvironment.getEnvironment() }
     private val sessions = HashMap<String, OrtSession>()
@@ -145,11 +145,13 @@ class PaddleOcrEngine(
     }
 
     private fun session(repo: String): OrtSession = sessions.getOrPut(repo) {
-        val options = OrtSession.SessionOptions().apply { setIntraOpNumThreads(2) }
-        env.createSession(file(repo, "inference.onnx").absolutePath, options)
+        OrtSession.SessionOptions().use { options ->
+            options.setIntraOpNumThreads(2)
+            env.createSession(file(repo, "inference.onnx").absolutePath, options)
+        }
     }
 
-    /** Uses build-verified bundled models for the default scripts; downloads optional language models once. */
+    /** Uses bundled assets when present; otherwise downloads each model once into app storage. */
     private fun file(repo: String, name: String): File {
         val target = File(directory, "${repo.substringAfter('/')}/$name")
         if (target.length() > 0) return target
@@ -175,6 +177,7 @@ class PaddleOcrEngine(
                 tmp.outputStream().use { body.byteStream().copyTo(it) }
             }
         }
+        target.delete()
         check(tmp.renameTo(target)) { "Could not store model $repo" }
         return target
     }
